@@ -20,7 +20,10 @@ input,textarea,select{width:100%;border:1px solid #aab5ad;border-radius:10px;pad
 label{display:block;font-weight:700;margin:16px 0 4px}label small{font-weight:400;color:var(--mute)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:14px 0;overflow:hidden}
 .in{padding:14px 16px}
-.photo{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#e6ebe4}
+.photo{display:block;width:100%;aspect-ratio:auto 4/5;background:#e6ebe4}
+.file{display:grid;place-items:center;min-height:56px;border-radius:10px;cursor:pointer;margin:12px 0;position:relative}.file.alt{border:1px solid var(--line);background:var(--card)}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%}.file:focus-within{outline:3px solid #e79a00;outline-offset:2px}
+.shot{position:sticky;top:0;z-index:2;height:36vh;overflow:auto;background:#dfe5de;border:1px solid var(--line);border-radius:0 0 10px 10px;box-shadow:0 3px 8px #0002}.shot img{display:block;width:100%}
+details{margin:12px 0}summary{cursor:pointer;padding:8px 0}
 .row{display:flex;gap:10px;align-items:center;justify-content:space-between}.wrap{display:flex;gap:8px;flex-wrap:wrap}
 .price{background:var(--tag);color:var(--red);font-weight:800;font-size:21px;padding:2px 12px;border-radius:6px;white-space:nowrap}
 .price small{font-size:14px;color:var(--ink);font-weight:500}
@@ -34,10 +37,16 @@ label{display:block;font-weight:700;margin:16px 0 4px}label small{font-weight:40
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0}.tabs button{padding:6px 2px}
 .sum{width:100%;border-collapse:collapse}.sum td{padding:7px 0;border-bottom:1px solid var(--line)}.sum td:last-child{text-align:right;font-weight:800;font-size:20px;white-space:nowrap}
 .done{opacity:.55}.pick{min-width:92px}
-.thumb{width:72px;height:72px;border-radius:8px;object-fit:cover;background:#e6ebe4;flex:none}
-#poster{width:100%;border-radius:10px;display:block;border:1px solid var(--line)}
+.thumb{width:72px;height:72px;border-radius:8px;object-fit:cover;object-position:top;background:#e6ebe4;flex:none}
 .bad{border-color:var(--red);border-width:2px}
 ol{padding-left:1.4em}
+.ok{color:var(--go)}.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pics.many{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.pics.many .photo{flex:0 0 88%;scroll-snap-align:start;border-right:4px solid var(--card)}
+.pv{position:relative}.pv img{display:block;height:130px;min-width:90px;border-radius:8px;background:#e6ebe4}.pv button{position:absolute;top:4px;right:4px;padding:0 12px}
+.tick{display:flex;gap:12px;align-items:center;font-weight:400;margin:0;padding:8px 0}.tick input{width:24px;min-height:24px;height:24px;flex:none}
+.mini{font-weight:400;font-size:15px;color:var(--mute);margin:0}.mini input{width:auto;min-height:40px;padding:4px 8px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;background:var(--card)}
 #toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:24px;max-width:90vw;z-index:9}
 .link{border:0;background:none;text-decoration:underline;color:var(--mute);font-size:15px}
 @media print{.noprint,.bar,#toast{display:none!important}body{background:#fff}main{padding:0;max-width:none}.card{break-inside:avoid}}
@@ -51,9 +60,9 @@ var PAGE = '<?= page ?>';
 </script>
 <script>
 var $ = function (s) { return document.querySelector(s); };
-var S = { view: PAGE, shop: null, cart: {}, form: { name: '', date: '', time: '', note: '' }, err: '', busy: false,
-  token: '', data: null, tab: 'pick', day: '', find: '', edit: null, pub: null, raw: '', rows: null, skipped: [], set: null };
-var PH = {}, ORIG = {}, asked = {}, armed = null;
+var S = { view: PAGE, shop: null, mine: {}, cart: {}, open: {}, form: { name: '', date: '', time: '', note: '' }, err: '', busy: false,
+  token: '', data: null, tab: 'goods', day: '', find: '', just: {}, edit: null, pub: null, note: null, raw: '', only: '', shots: [], rows: null, step: '', set: null };
+var PH = {}, asked = {}, armed = null;
 
 /* ---- 小工具 ---- */
 function h(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -94,249 +103,536 @@ function copy(text) {
   };
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
 }
+// 圖片較大，捲到附近才向伺服器要
 function photos() {
-  document.querySelectorAll('img[data-ph]').forEach(function (i) { if (PH[i.dataset.ph] && !i.src) i.src = PH[i.dataset.ph]; });
   var ids = [];
-  document.querySelectorAll('img[data-ph]').forEach(function (i) { var id = i.dataset.ph; if (!PH[id] && !asked[id]) { asked[id] = 1; ids.push(id); } });
+  document.querySelectorAll('img[data-ph]').forEach(function (i) {
+    var id = i.dataset.ph;
+    if (PH[id]) { if (!i.src) i.src = PH[id]; return; }
+    if (asked[id] || id.indexOf('shot:') === 0 || i.getBoundingClientRect().top > innerHeight * 2.5) return;
+    asked[id] = 1; ids.push(id);
+  });
   while (ids.length) (function (part) {
     call('getPhotos', [part], 2).then(function (m) { for (var k in m) PH[k] = m[k]; photos(); }, function () { part.forEach(function (i) { delete asked[i]; }); });
-  })(ids.splice(0, 5));
+  })(ids.splice(0, 3));
 }
-function pic(p, cls) { return p.photoId ? '<img class="' + cls + '" alt="' + h(p.name) + '" data-ph="' + h(p.photoId) + '">' : ''; }
 function errBox() { return S.err ? '<div class="err" role="alert">' + h(S.err) + '</div>' : ''; }
 function chips(list, cur, a, label) {
   return '<div class="wrap">' + list.map(function (v) { return '<button class="chip" data-a="' + a + '" data-v="' + h(v) + '" aria-pressed="' + (v === cur) + '">' + h(label ? label(v) : v) + '</button>'; }).join('') + '</div>';
 }
 function itemsText(items) { return items.map(function (i) { return i.name + ' ×' + i.qty; }).join('、'); }
+function label(p, it) { return it.name || p.title + (it.code ? ' ' + it.code : ''); }
+function unitPrice(it) { return money(it.price) + '／' + it.unit + (it.bulkQty ? '，' + it.bulkQty + ' ' + it.unit + ' ' + money(it.bulkPrice) : ''); }
+// 和 Code.gs 的 cost_() 必須一致
+function cost(p, lines) {
+  var n = 0, run = 0, subs, last = 0;
+  if (p.mode === '成組') {
+    subs = lines.map(function (l) { n += l.qty; run = Math.round(n * p.setPrice / p.setSize); var s = run - last; last = run; return s; });
+    return { subs: subs, total: run, short: n % p.setSize ? p.setSize - n % p.setSize : 0 };
+  }
+  subs = lines.map(function (l) { var it = byId(p.items, l.id), b = it.bulkQty; return b ? Math.floor(l.qty / b) * it.bulkPrice + l.qty % b * it.price : l.qty * it.price; });
+  return { subs: subs, total: subs.reduce(function (a, x) { return a + x; }, 0), short: 0 };
+}
 
 /* ---- 客人頁 ---- */
-function cartItems() { return S.shop.products.filter(function (p) { return S.cart[p.id] > 0; }).map(function (p) { return { id: p.id, name: p.name, qty: S.cart[p.id], price: p.price }; }); }
-function total(items) { return items.reduce(function (a, i) { return a + i.qty * i.price; }, 0); }
+function cart() {
+  return S.shop.posts.map(function (p) {
+    var lines = p.items.filter(function (it) { return S.cart[it.id] > 0; }).map(function (it) { return { id: it.id, qty: S.cart[it.id] }; });
+    return { p: p, lines: lines, c: cost(p, lines) };
+  }).filter(function (x) { return x.lines.length; });
+}
 function vShop() {
   var d = S.shop; if (!d) return errBox() + (S.err ? '<button data-a="reload">重新載入</button>' : '<p>載入中…</p>');
-  var s = d.settings, mine = load('mine', []).filter(function (o) { return o.date >= today(); });
+  var s = d.settings, mine = load('mine', []).filter(function (o) { var t = S.mine[o.code]; return t !== '已取貨' && t !== '已取消'; });
   var o = '<h1>' + h(s.shop) + '</h1>' + (s.notice ? '<div class="note pre">' + h(s.notice) + '</div>' : '') + errBox();
   if (mine.length) o += '<h2>我登記過的</h2>' + mine.map(function (m) {
-    return '<div class="card in"><b>' + h(day(m.date) + ' ' + m.time) + '</b><p>' + h(m.name + '：' + itemsText(m.items)) + '　' + money(m.total) + '</p><button class="danger" data-a="cancel" data-v="' + h(m.code) + '">' + (armed === m.code ? '再按一次，確定取消' : '取消這筆') + '</button></div>';
+    var here = S.mine[m.code] === '已到貨';
+    return '<div class="card in"><b class="' + (here ? 'ok' : '') + '">' + (here ? '到貨了，可以來拿' : '已登記，等到貨') + '</b><p>' + h(itemsText(m.items)) + '　' + money(m.total) + (m.date ? '<br>' + h(day(m.date) + ' ' + m.time) + ' 拿' : '') + '</p>' + (here ? '' : '<button class="danger" data-a="cancel" data-v="' + h(m.code) + '">' + (armed === m.code ? '再按一次，確定取消' : '取消這筆') + '</button>') + '</div>';
   }).join('') + '<h2>現在可以登記</h2>';
-  if (!d.products.length) o += '<p>目前沒有開放登記的商品。</p>';
-  o += d.products.map(function (p) {
-    var n = S.cart[p.id] || 0, off = p.closed || p.left === 0;
-    return '<section class="card">' + pic(p, 'photo') + '<div class="in"><div class="row"><h3>' + h(p.name) + '</h3><span class="price">' + money(p.price) + '<small> /' + h(p.unit) + '</small></span></div>' +
-      (p.desc ? '<p class="pre">' + h(p.desc) + '</p>' : '') +
-      '<div class="row"><span class="mute">' + [p.sold ? '已登記 ' + p.sold + ' ' + h(p.unit) : '', p.left !== null && !off ? '剩 ' + p.left + ' ' + h(p.unit) : '', p.deadline && !p.closed ? when(p.deadline) + ' 收單' : ''].filter(String).join('<br>') + '</span>' +
-      (off ? '<b>' + (p.closed ? '已收單' : '已額滿') + '</b>' : '<span class="step"><button data-a="dec" data-v="' + p.id + '" aria-label="減少 ' + h(p.name) + '"' + (n ? '' : ' disabled') + '>−</button><b>' + n + '</b><button data-a="inc" data-v="' + p.id + '" aria-label="增加 ' + h(p.name) + '"' + (p.left !== null && n >= p.left || n >= 999 ? ' disabled' : '') + '>＋</button></span>') + '</div></div></section>';
+  if (!d.posts.length) o += '<p>目前沒有開放登記的商品。</p>';
+  o += d.posts.map(function (p) {
+    var x = cart().filter(function (c) { return c.p === p; })[0], long = p.desc.length > 90;
+    return '<section class="card">' + (p.photos.length ? '<div class="pics' + (p.photos.length > 1 ? ' many' : '') + '">' + p.photos.map(function (id, i) { return '<img class="photo" alt="' + h(p.title) + ' 圖 ' + (i + 1) + '" data-ph="' + h(id) + '">'; }).join('') + '</div>' : '') +
+      '<div class="in"><h3>' + h(p.title) + '</h3>' + (p.desc ? '<p class="pre' + (long && !S.open[p.id] ? ' clamp' : '') + '">' + h(p.desc) + '</p>' + (long ? '<button class="link" data-a="more" data-v="' + p.id + '">' + (S.open[p.id] ? '收起' : '看完整介紹') + '</button>' : '') : '') +
+      (p.mode === '成組' ? '<p><span class="price">' + money(p.setPrice) + '<small> ' + p.setSize + ' 個一組，可混搭</small></span></p>' : '') +
+      (p.closed ? '<p><b>已收單</b></p>' : p.items.map(function (it) {
+        var n = S.cart[it.id] || 0, multi = p.items.length > 1, full = it.left === 0;
+        return '<div class="row item"><div>' + (multi ? '<b>' + h([it.code, it.name].filter(String).join(' ')) + '</b><br>' : '') + (p.mode === '成組' ? '' : '<span class="price">' + money(it.price) + '<small> ／' + h(it.unit) + '</small></span>' + (it.bulkQty ? '<br><b class="danger">' + it.bulkQty + ' ' + h(it.unit) + ' ' + money(it.bulkPrice) + '</b>' : '')) + '<span class="mute">' + (it.sold ? ' 已登記 ' + it.sold : '') + (it.left !== null && !full ? ' 剩 ' + it.left : '') + '</span></div>' +
+          (full ? '<b>已額滿</b>' : '<span class="step"><button data-a="dec" data-v="' + it.id + '" aria-label="減少 ' + h(label(p, it)) + '"' + (n ? '' : ' disabled') + '>−</button><b>' + n + '</b><button data-a="inc" data-v="' + it.id + '" aria-label="增加 ' + h(label(p, it)) + '"' + (it.left !== null && n >= it.left || n >= 999 ? ' disabled' : '') + '>＋</button></span>') + '</div>';
+      }).join('')) + (x && x.c.short ? '<p class="danger"><b>還差 ' + x.c.short + ' 個湊成一組</b></p>' : '') + (p.deadline && !p.closed ? '<p class="mute">' + when(p.deadline) + ' 收單</p>' : '') + '</div></section>';
   }).join('');
-  var it = cartItems();
-  if (it.length) {
-    o += '<h2>你的取貨資料</h2>';
-    if (!s.dates.length) o += '<div class="note">店家還沒公布取貨日期，請稍後再來登記。</div>';
-    else o += '<label for="name">姓名 <small>跟 LINE 上一樣最好認</small></label><input id="name" data-f="name" maxlength="30" autocomplete="name" value="' + h(S.form.name) + '">' +
-      '<label>哪一天來拿</label>' + chips(s.dates, S.form.date, 'date', day) +
-      (s.slots.length ? '<label>什麼時間</label>' + chips(s.slots, S.form.time, 'time') : '') +
-      (s.place ? '<p class="mute">取貨地點：' + h(s.place) + '</p>' : '') +
-      '<label for="note">備註 <small>可不填</small></label><input id="note" data-f="note" maxlength="100" value="' + h(S.form.note) + '">' +
-      '<p class="mute">姓名只用來核對這次取貨。</p>';
-    o += '<div class="bar"><div><button class="go wide" data-a="send"' + (S.busy || !s.dates.length ? ' disabled' : '') + '>' + (S.busy ? '送出中…' : '送出登記　共 ' + money(total(it))) + '</button></div></div>';
+  var c = cart(), sum = c.reduce(function (a, x) { return a + x.c.total; }, 0), short = c.some(function (x) { return x.c.short; });
+  if (c.length) {
+    o += '<h2>你的取貨資料</h2><label for="name">姓名 <small>跟 LINE 上一樣最好認</small></label><input id="name" data-f="name" maxlength="30" autocomplete="name" value="' + h(S.form.name) + '">' +
+      (s.dates.length ? '<label>哪一天來拿</label>' + chips(s.dates.concat('?'), S.form.date, 'date', function (v) { return v === '?' ? '還不確定' : day(v); }) : '<p class="mute">到貨後店家會在群組通知。</p>') +
+      (s.dates.length && s.slots.length && S.form.date !== '?' ? '<label>什麼時間</label>' + chips(s.slots, S.form.time, 'time') : '') + (s.place ? '<p class="mute">取貨地點：' + h(s.place) + '</p>' : '') +
+      '<label for="note">備註 <small>可不填</small></label><input id="note" data-f="note" maxlength="100" value="' + h(S.form.note) + '"><p class="mute">姓名只用來核對取貨。</p>' +
+      '<div class="bar"><div><button class="go wide" data-a="send"' + (S.busy || short ? ' disabled' : '') + '>' + (S.busy ? '送出中…' : short ? '還沒湊滿一組' : '送出登記　共 ' + money(sum)) + '</button></div></div>';
   }
-  return o + '<p class="noprint"><button class="link" data-a="toAdmin">商家登入</button></p>';
+  return o + '<p><button class="link" data-a="toAdmin">商家登入</button></p>';
 }
 function vDone() {
-  var o = S.last;
-  return '<h1>登記好了！</h1><div class="card in"><p><b>' + h(o.name) + '</b></p><p>' + o.items.map(function (i) { return h(i.name) + ' ×' + i.qty; }).join('<br>') + '</p><p>共 <b>' + money(o.total) + '</b>，取貨時付款</p><p>取貨：<b>' + h(day(o.date) + ' ' + o.time) + '</b></p>' + (S.shop.settings.place ? '<p>地點：' + h(S.shop.settings.place) + '</p>' : '') + '</div><p class="mute">不用再到群組接龍，店家已經收到了。</p><button class="wide" data-a="back">回到商品頁</button>';
+  var l = S.last, s = S.shop.settings;
+  return '<h1>登記好了！</h1><div class="card in"><p><b>' + h(l[0].name) + '</b></p>' + l.map(function (o) { return '<p>' + o.items.map(function (i) { return h(i.name) + ' ×' + i.qty; }).join('<br>') + '</p>'; }).join('') + '<p>共 <b>' + money(l.reduce(function (a, o) { return a + o.total; }, 0)) + '</b>，取貨時付款</p>' + (l[0].date ? '<p>取貨：<b>' + h(day(l[0].date) + ' ' + l[0].time) + '</b></p>' : '<p>到貨後店家會在群組通知。</p>') + (s.place ? '<p>地點：' + h(s.place) + '</p>' : '') + '</div><p class="mute">不用再到群組留言，店家已經收到了。</p><button class="wide" data-a="back">回到商品頁</button>';
 }
 function send() {
-  var f = S.form, s = S.shop.settings, it = cartItems();
-  var miss = !f.name.trim() ? '請填姓名。' : !f.date ? '請選哪一天來拿。' : s.slots.length && !f.time ? '請選取貨時間。' : '';
+  var f = S.form, s = S.shop.settings, c = cart(), sure = s.dates.length && f.date !== '?';
+  var miss = !f.name.trim() ? '請填姓名。' : s.dates.length && !f.date ? '請選哪一天來拿，還不確定也可以選。' : sure && s.slots.length && !f.time ? '請選取貨時間。' : '';
   if (miss) { S.err = miss; render(); $('.err').scrollIntoView({ block: 'center' }); return; }
   S.req = S.req || uid();
-  act(call('placeOrder', [{ requestId: S.req, name: f.name, date: f.date, time: f.time, note: f.note, total: total(it), items: it }], 2), function (o) {
-    S.req = null; S.last = o; S.cart = {}; S.form.note = ''; save('name', f.name);
-    save('mine', load('mine', []).concat(o).slice(-20)); S.view = 'done'; scrollTo(0, 0); loadShop();
+  var items = c.reduce(function (a, x) { return a.concat(x.lines); }, []), sum = c.reduce(function (a, x) { return a + x.c.total; }, 0);
+  act(call('placeOrder', [{ requestId: S.req, name: f.name, date: sure ? f.date : '', time: sure ? f.time : '', note: f.note, total: sum, items: items }], 2), function (l) {
+    S.req = null; S.last = l; S.cart = {}; S.form.note = ''; save('name', f.name);
+    save('mine', load('mine', []).concat(l).slice(-30)); S.view = 'done'; scrollTo(0, 0); loadShop();
   });
 }
-function loadShop() { return call('getShop', [], 2).then(function (d) {
-  S.shop = d;
-  d.products.forEach(function (p) { if (S.cart[p.id] && (p.closed || p.left === 0)) delete S.cart[p.id]; else if (p.left !== null && S.cart[p.id] > p.left) S.cart[p.id] = p.left; });
-  if (d.settings.dates.indexOf(S.form.date) < 0) S.form.date = d.settings.dates.length === 1 ? d.settings.dates[0] : '';
-  if (d.settings.slots.indexOf(S.form.time) < 0) S.form.time = d.settings.slots.length === 1 ? d.settings.slots[0] : '';
-  render(); }, function (e) { S.err = e.message; render(); }); }
-function today() { var d = new Date(Date.now() + 8 * 36e5); return d.toISOString().slice(0, 10); }
+function loadShop() {
+  var codes = load('mine', []).map(function (o) { return o.code; });
+  if (codes.length) call('myOrders', [codes], 2).then(function (m) { S.mine = m; if (S.view === 'shop') render(); }, function () { /* 查不到狀態不影響登記 */ });
+  return call('getShop', [], 2).then(function (d) {
+    S.shop = d;
+    d.posts.forEach(function (p) { p.items.forEach(function (it) { if (S.cart[it.id] && (p.closed || it.left === 0)) delete S.cart[it.id]; else if (it.left !== null && S.cart[it.id] > it.left) S.cart[it.id] = it.left; }); });
+    if (d.settings.dates.concat('?').indexOf(S.form.date) < 0) S.form.date = '';
+    if (d.settings.slots.indexOf(S.form.time) < 0) S.form.time = d.settings.slots.length === 1 ? d.settings.slots[0] : '';
+    render();
+  }, function (e) { S.err = e.message; render(); });
+}
 
 /* ---- 商家頁 ---- */
 function vAdmin() {
   if (!S.token) return '<h1>商家登入</h1>' + errBox() + '<label for="pw">密碼</label><input id="pw" type="password" autocomplete="current-password"><p><button class="go wide" data-a="login"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '登入中…' : '登入') + '</button></p><button class="link" data-a="toShop">看客人的頁面</button>';
   if (!S.data) return errBox() + (S.err ? '<button data-a="refresh">重新載入</button>' : '<p>載入中…</p>');
-  var t = { pick: '取貨表', paste: '貼接龍', goods: '商品', set: '設定' };
+  var t = { goods: '貼文', paste: '讀接龍', pick: '取貨', set: '設定' };
   return '<nav class="tabs noprint">' + Object.keys(t).map(function (k) { return '<button class="chip" data-a="tab" data-v="' + k + '" aria-pressed="' + (S.tab === k) + '">' + t[k] + '</button>'; }).join('') + '</nav>' + errBox() + { pick: vPick, paste: vPaste, goods: vGoods, set: vSet }[S.tab]();
 }
-function dayOrders() { return S.data.orders.filter(function (o) { return o.date === S.day && o.status !== '已取消'; }).sort(function (a, b) { return (a.time || '').localeCompare(b.time || '', 'zh-Hant', { numeric: true }) || a.name.localeCompare(b.name, 'zh-Hant'); }); }
-function sums(list) { var m = {}; list.forEach(function (o) { o.items.forEach(function (i) { m[i.name] = (m[i.name] || 0) + i.qty; }); }); return m; }
+function live() { return S.data.orders.filter(function (o) { return o.status !== '已取消'; }); }
+function people(list) { var m = {}; list.forEach(function (o) { m[who(o.name)] = 1; }); return Object.keys(m).length; }
+function inView(o) { return S.day === 'H' ? o.status === '已到貨' : S.day === 'W' ? o.status === '已登記' : o.date === S.day && o.status !== '已取貨'; }
 function vPick() {
-  var ds = {}; S.data.orders.forEach(function (o) { if (o.status !== '已取消' && (o.date >= S.data.today || o.status === '待取貨')) ds[o.date] = (ds[o.date] || 0) + (o.status === '待取貨' ? 1 : 0); });
-  var days = Object.keys(ds).sort();
-  if (days.indexOf(S.day) < 0) S.day = days.filter(function (d) { return d >= S.data.today; })[0] || days[days.length - 1] || '';
-  var top = '<div class="row noprint"><h1>取貨表</h1><button data-a="refresh"' + (S.busy ? ' disabled' : '') + '>更新</button></div>';
-  if (!days.length) return top + '<p>還沒有人登記。先到「商品」上架新品，再把貼文放到群組。</p>';
-  var list = dayOrders(), m = sums(list), left = list.filter(function (o) { return o.status === '待取貨'; });
-  return top + '<div class="noprint">' + chips(days, S.day, 'day', function (d) { return (d < S.data.today ? '逾期 ' : '') + day(d) + ' 剩' + ds[d] + '筆'; }) + '</div>' +
-    '<h2>' + day(S.day) + ' 要準備</h2><div class="card in"><table class="sum">' + Object.keys(m).map(function (k) { return '<tr><td>' + h(k) + '</td><td>' + m[k] + '</td></tr>'; }).join('') + '</table></div>' +
-    '<h2>誰來拿（還有 ' + left.length + ' 筆沒拿）</h2><div class="noprint"><input data-f="find" id="find" placeholder="找名字" aria-label="找名字" value="' + h(S.find) + '"></div>' +
-    list.map(function (o) {
-      var d = o.status === '已取貨';
-      return '<div class="card in' + (d ? ' done' : '') + '" data-name="' + h(o.name) + '"><div class="row"><div><h3>' + h(o.name) + '</h3><span class="mute">' + h(o.time || '沒寫時間') + (o.source === '接龍' ? '・接龍' : '') + '</span></div><button class="pick noprint' + (d ? '' : ' go') + '" data-a="picked" data-v="' + o.code + '">' + (d ? '已拿 ✓' : '拿走了') + '</button></div><p>' + o.items.map(function (i) { return h(i.name) + ' <b>×' + i.qty + '</b>'; }).join('<br>') + '</p>' + (o.note ? '<p class="mute">備註：' + h(o.note) + '</p>' : '') + '<div class="row"><b>' + money(o.total) + '</b>' + (d ? '' : '<button class="link danger noprint" data-a="void" data-v="' + o.code + '">' + (armed === o.code ? '再按一次，確定取消' : '取消這筆') + '</button>') + '</div></div>';
+  var all = live(), open = all.filter(function (o) { return o.status !== '已取貨'; }), dates = {};
+  open.forEach(function (o) { if (o.date) dates[o.date] = 1; });
+  var keys = ['H', 'W'].concat(Object.keys(dates).sort());
+  if (keys.indexOf(S.day) < 0) S.day = open.some(function (o) { return o.status === '已到貨'; }) ? 'H' : 'W';
+  var count = function (k) { var d = S.day; S.day = k; var n = people(open.filter(inView)); S.day = d; return n; };
+  return '<div class="row"><h1>取貨</h1><button class="noprint" data-a="refresh"' + (S.busy ? ' disabled' : '') + '>更新</button></div>' +
+    '<div class="noprint">' + chips(keys, S.day, 'day', function (k) { return (k === 'H' ? '已到貨' : k === 'W' ? '還沒到貨' : (k < S.data.today ? '逾期 ' : '') + day(k)) + ' ' + count(k) + ' 人'; }) +
+    '<p><input data-f="find" id="find" placeholder="客人來了，打名字找" aria-label="找名字" value="' + h(S.find) + '"></p></div><div id="list">' + vList() + '</div>';
+}
+function shown() {
+  var f = who(S.find);
+  return live().filter(function (o) { return f ? who(o.name).indexOf(f) >= 0 : inView(o) || S.just[o.code]; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'zh-Hant') || (a.status < b.status ? -1 : 1); });
+}
+function totals(list) { var m = {}; list.forEach(function (o) { if (o.status !== '已取貨') o.items.forEach(function (i) { m[i.name] = (m[i.name] || 0) + i.qty; }); }); return m; }
+function vList() {
+  var list = shown(), m = totals(list), by = {}, keys = [];
+  if (!list.length) return '<p>' + (S.find ? '找不到這個名字。' : S.day === 'H' ? '目前沒有到貨等人拿的。貨到了，請到「貼文」按「到貨通知」。' : '目前沒有。') + '</p>';
+  list.forEach(function (o) { var k = who(o.name); if (!by[k]) { by[k] = []; keys.push(k); } by[k].push(o); });
+  return (S.find ? '' : '<h2>商品總數</h2><div class="card in"><table class="sum">' + Object.keys(m).map(function (k) { return '<tr><td>' + h(k) + '</td><td>' + m[k] + '</td></tr>'; }).join('') + '</table></div><h2>誰訂了什麼</h2>') +
+    keys.map(function (k) {
+      var l = by[k], due = l.filter(function (o) { return o.status === '已到貨'; }).reduce(function (a, o) { return a + o.total; }, 0);
+      var more = S.find ? 0 : live().filter(function (o) { return who(o.name) === k && o.status !== '已取貨' && l.indexOf(o) < 0; }).length;
+      return '<div class="card in"><div class="row"><h3>' + h(l[0].name) + '</h3>' + (due ? '<b>可拿的共 ' + money(due) + '</b>' : '') + '</div>' + l.map(function (o) {
+        var d = o.status === '已取貨';
+        return '<div class="item' + (d ? ' done' : '') + '"><div class="row"><div>' + o.items.map(function (i) { return h(i.name) + ' <b>×' + i.qty + '</b>'; }).join('<br>') + '</div><button class="pick noprint' + (o.status === '已到貨' ? ' go' : '') + '" data-a="picked" data-v="' + o.code + '">' + (d ? '已拿 ✓' : '拿走了') + '</button></div>' +
+          '<p class="mute">' + money(o.total) + '・' + (o.status === '已登記' ? '還沒到貨' : o.status) + (o.time ? '・' + h(o.time) : '') + (o.note ? '・' + h(o.note) : '') + '</p>' +
+          (d ? '' : '<div class="row noprint"><label class="mini">約哪天拿 <input type="date" data-od="' + o.code + '" value="' + h(o.date) + '"></label><button class="link danger" data-a="void" data-v="' + o.code + '">' + (armed === o.code ? '再按一次，確定取消' : '取消這筆') + '</button></div>') + '</div>';
+      }).join('') + (more ? '<p class="mute">另外還有 ' + more + ' 筆，打名字可以看全部。</p>' : '') + '</div>';
     }).join('') + '<div class="wrap noprint"><button data-a="copyList">複製成文字</button><button data-a="print">列印</button></div>';
 }
 function listText() {
-  var l = dayOrders(), m = sums(l);
-  return day(S.day) + ' 取貨\n' + Object.keys(m).map(function (k) { return k + ' ×' + m[k]; }).join('\n') + '\n\n' + l.map(function (o, i) { return (i + 1) + '. ' + o.name + ' ' + itemsText(o.items) + (o.time ? ' ' + o.time : '') + ' ' + money(o.total); }).join('\n');
+  var l = shown(), m = totals(l);
+  return Object.keys(m).map(function (k) { return k + ' ×' + m[k]; }).join('\n') + '\n\n' + l.map(function (o, i) { return (i + 1) + '. ' + o.name + ' ' + itemsText(o.items) + (o.date ? ' ' + day(o.date) : '') + (o.time ? ' ' + o.time : '') + ' ' + money(o.total); }).join('\n');
 }
 
-/* 接龍解析 */
+/* ---- 接龍：把截圖上的字拆成訂單 ----
+   客人寫法很多，原則是：看得懂的先填好，不確定的標紅請店家選，不猜。 */
 var CN = { '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+var N = '(\\d{1,3}|[一二兩三四五六七八九十])', TAKE = '(?:\\s*(?:來|去|再)?(?:拿|自?取貨?|領))?';
+var WEEK = '(?:\\s*\\(\\s*(?:週|周|星期|禮拜|w)?\\s*[一二三四五六日天1-7]\\s*\\)|\\s*(?:週|周|星期|禮拜|w)\\s*[一二三四五六日天1-7])?';
+var POLITE = /我(?:還|也|想)?要|[還也]要|我訂|麻煩您?|謝謝您?|感謝您?|感恩|幫我|好的/g;
+var SIZE = /(\d+(?:\.\d+)?)\s*(吋|寸|cm|公分|kg|公斤|g|公克|克|ml|cc)(?![a-z])/gi;
 function num(x) { return CN[x] || Number(x); }
-function aliases(products) {
-  var out = [];
-  products.forEach(function (p) {
-    var n = p.name.normalize('NFKC').replace(/\s/g, ''), seen = {};
-    for (var L = n.length; L >= Math.min(2, n.length); L--) for (var i = 0; i + L <= n.length; i++) {
-      var a = n.substr(i, L);
-      if (seen[a] || L < n.length && products.some(function (q) { return q !== p && q.name.normalize('NFKC').indexOf(a) >= 0; })) continue;
-      seen[a] = 1; out.push({ a: a, p: p });
-    }
+function norm(s) { return s.normalize('NFKC').replace(/十(?=\d)/g, '+').replace(/寸/g, '吋').replace(/\s+/g, ' ').trim(); } // 讀圖常把「＋1」看成「十1」
+function tight(s) { return norm(s).replace(/\s/g, '').toLowerCase(); }
+function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function units(items) {
+  var u = '個|條|份|盒|包|袋|顆|片|罐|瓶|組|斤|塊|杯|入|隻|串'.split('|');
+  items.forEach(function (p) { if (p.unit && u.indexOf(p.unit) < 0) u.push(esc(p.unit)); });
+  return '(?:' + u.join('|') + ')';
+}
+// 品名的每一段字都能當簡稱（「藍莓」→「野生藍莓 6吋」）；同時符合好幾樣時，候選全部留著，再看尺寸決定
+function names(items) {
+  var map = {}, out = [];
+  items.forEach(function (p) {
+    norm(p.alias).replace(SIZE, ' ').split(/[^\u3400-\u9fffA-Za-z]+/).forEach(function (w) {
+      for (var i = 0; i < w.length; i++) for (var j = i + 2; j <= w.length; j++) (map[w.slice(i, j)] = map[w.slice(i, j)] || {})[p.id] = 1;
+      if (w.length === 1 && /[\u3400-\u9fff]/.test(w) && tight(p.alias) === w) (map[w] = map[w] || {})[p.id] = 1;
+    });
+    if (p.code) out.push({ a: p.code, ids: [p.id], re: new RegExp('(^|[^A-Za-z])' + p.code + '(?![A-Za-z])', 'i') });
   });
+  Object.keys(map).forEach(function (a) { out.push({ a: a, ids: Object.keys(map[a]), gap: new RegExp(a.split('').join('\\s*'), 'g') }); });
   return out.sort(function (x, y) { return y.a.length - x.a.length; });
 }
-function parseLine(line, products, dates, al) {
-  var s = line.normalize('NFKC').replace(/^\s*\d{1,3}\s*[.、):]\s*/, ''), r = { name: '', date: '', time: '', items: [], warn: '' }, m;
-  if ((m = s.match(/(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})\s*[日號]?/))) {
-    var md = ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
-    r.date = dates.filter(function (d) { return d.slice(5) === md; })[0] || '';
-    if (!r.date) r.warn = m[1] + '/' + m[2] + ' 不是取貨日';
-    s = s.replace(m[0], ' ').replace(/\(\s*[一二三四五六日]\s*\)/, ' ');
-  } else if ((m = s.match(/(?:週|周|星期|禮拜)([一二三四五六日天])/))) {
-    var w = '日一二三四五六'.indexOf(m[1].replace('天', '日')), hit = dates.filter(function (d) { return new Date(d + 'T00:00:00').getDay() === w; });
-    if (hit.length === 1) r.date = hit[0]; else r.warn = m[0] + ' 對不到取貨日';
-    s = s.replace(m[0], ' ');
-  } else if (dates.length === 1) r.date = dates[0];
-  if ((m = s.match(/(?:上午|早上|中午|下午|傍晚|晚上)\s*(?:\d{1,2}(?::\d\d|點半?))?|\d{1,2}(?::\d\d|點半?)/))) { r.time = m[0].trim(); s = s.replace(m[0], ' '); }
-  var U = '個|條|份|盒|包|袋|顆|片|罐|瓶|組|斤|塊|杯|入|隻|串', N = '(\\d{1,3}|[一二兩三四五六七八九十])';
-  products.forEach(function (p) { if (p.unit && U.split('|').indexOf(p.unit) < 0) U += '|' + p.unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
-  // 由左到右找品名；數量可寫在前（2條吐司）或後（吐司2）
-  for (var guard = 0; guard < 30; guard++) {
-    var best = null;
-    al.forEach(function (x) { var i = s.indexOf(x.a); if (i >= 0 && (!best || i < best.i || i === best.i && x.a.length > best.x.a.length)) best = { i: i, x: x }; });
-    if (!best) break;
-    var pre = s.slice(0, best.i), post = s.slice(best.i + best.x.a.length), q = 0, b, a;
-    if ((b = pre.match(new RegExp(N + '\\s*(?:' + U + ')\\s*$'))) || (b = pre.match(/(\d{1,3})$/))) { q = num(b[1]); pre = pre.slice(0, b.index); }
-    else if ((a = post.match(new RegExp('^\\s*[x×X*+:]?\\s*(?:(\\d{1,3})\\s*(?:' + U + ')?|([一二兩三四五六七八九十])\\s*(?:' + U + '))')))) { q = num(a[1] || a[2]); post = post.slice(a[0].length); }
-    if (!q) { q = 1; r.warn = r.warn || '沒寫數量，先當 1'; }
-    var same = r.items.filter(function (i) { return i.id === best.x.p.id; })[0];
-    if (same) same.qty += q; else r.items.push({ id: best.x.p.id, qty: q });
-    s = pre + ' ' + post;
+function tidy(line, al) { // 讀圖有時會在中文字之間多出空格，把品名黏回來
+  var s = norm(line);
+  if (/[\u3400-\u9fff] [\u3400-\u9fff]/.test(s)) al.forEach(function (x) { if (x.gap && x.a.length > 1) s = s.replace(x.gap, x.a); });
+  return s;
+}
+function spot(s, al) { // 找最左邊、最長的品名或代號
+  var best = null;
+  al.forEach(function (x) {
+    var i = s.indexOf(x.a);
+    if (x.re) { var m = s.match(x.re); i = m ? m.index + m[1].length : -1; }
+    if (i >= 0 && (!best || i < best.i || i === best.i && x.a.length > best.n)) best = { i: i, n: x.a.length, ids: x.ids, a: x.a };
+  });
+  return best;
+}
+function realDate(m, d) { // 只收今天起 90 天內的日期
+  for (var y = +S.data.today.slice(0, 4), k = 0; k < 2; k++, y++) {
+    var t = y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2), x = new Date(t + 'T00:00:00Z');
+    if (isNaN(x) || x.toISOString().slice(0, 10) !== t) continue;
+    if (t >= S.data.today && x - new Date(S.data.today + 'T00:00:00Z') <= 90 * 864e5) return t;
   }
-  if (!r.items.length && products.length === 1 && (m = s.match(new RegExp('[+x×X*]?\\s*(\\d{1,3})\\s*(?:' + U + ')?')))) { r.items.push({ id: products[0].id, qty: num(m[1]) }); s = s.replace(m[0], ' '); }
-  var parts = s.replace(/[,，、;；:+*×\/()]/g, ' ').trim().split(/\s+/).filter(String);
+  return '';
+}
+function parseLine(line, items, dates, al) {
+  var r = { name: '', date: '', time: '', note: '', items: [], warn: '', when: '' }, m, U = units(items);
+  var s = tidy(line, al).replace(/^\d{1,3}\s*[.、):]\s*(?!\d)/, '').replace(/\$\s*[\d,]+|\d+\s*元/g, ' ').replace(new RegExp('[,、]?\\s*共\\s*' + N + '\\s*' + U, 'g'), ' ');
+  // 日期、時間
+  if ((m = s.match(new RegExp('(\\d{1,2})\\s*(?:\\/|月)\\s*(\\d{1,2})\\s*[日號]?' + WEEK + TAKE, 'i')))) {
+    r.date = realDate(+m[1], +m[2]); if (!r.date) r.when = '日期「' + m[1] + '/' + m[2] + '」不對，請確認';
+    s = s.replace(m[0], ' ');
+  } else if ((m = s.match(new RegExp('(?:週|周|星期|禮拜)([一二三四五六日天])' + TAKE)))) {
+    var w = '日一二三四五六'.indexOf(m[1].replace('天', '日')), hit = dates.filter(function (d) { return new Date(d + 'T00:00:00').getDay() === w; });
+    if (hit.length === 1) { r.date = hit[0]; s = s.replace(m[0], ' '); } // 對不到就留在備註
+  } else if ((m = s.match(new RegExp('(\\d{1,2})\\s*[號日]' + TAKE))) && (hit = dates.filter(function (d) { return +d.slice(8) === +m[1]; })).length === 1) { r.date = hit[0]; s = s.replace(m[0], ' '); }
+  if ((m = s.match(new RegExp('((?:上午|早上|中午|下午|傍晚|晚上)\\s*(?:\\d{1,2}(?::\\d\\d|點半?))?|\\d{1,2}(?::\\d\\d|點半?))' + TAKE))) || (m = s.match(/([早午晚])\s*(?:拿|自?取貨?|領)/))) { r.time = { '早': '早上', '午': '中午', '晚': '晚上' }[m[1]] || m[1].trim(); s = s.replace(m[0], ' '); }
+  s = s.replace(/(^|[^A-Za-z])([A-Za-z]{2,6})(?=\s*各)/g, function (all, a, b) { return b.toUpperCase().split('').every(function (c) { return al.some(function (x) { return x.re && x.a === c; }); }) ? a + b.split('').join(' ') : all; });
+  // 切成「空隙、品名、空隙、品名、空隙」
+  var gaps = [], hits = [], rest = s, b;
+  while ((b = spot(rest, al)) && hits.length < 40) {
+    var before = rest.slice(0, b.i), last = hits[hits.length - 1], both = last && b.ids.filter(function (x) { return last.ids.indexOf(x) >= 0; });
+    rest = rest.slice(b.i + b.n);
+    if (last && both.length && !/\d/.test(before) && !new RegExp(N + '\\s*' + U).test(before)) { last.ids = both; last.a += b.a; } // 「藍莓 蛋糕」是同一樣
+    else { gaps.push(before); hits.push({ ids: b.ids, a: b.a, qty: 0 }); }
+  }
+  gaps.push(rest);
+  hits.forEach(function (x, k) {
+    // 好幾個候選：看前後有沒有寫出品名剩下的部分（通常是尺寸）
+    if (x.ids.length > 1) [k + 1, k].some(function (g) {
+      var fit = x.ids.filter(function (id) { var z = sizes(byId(items, id).alias); return z.length && z.every(function (t) { return sizes(gaps[g]).indexOf(t) >= 0; }); });
+      if (fit.length) x.ids = fit; return fit.length;
+    });
+    if (x.ids.length > 1) { var full = x.ids.filter(function (id) { return tight(byId(items, id).alias) === tight(x.a); }); if (full.length === 1) x.ids = full; }
+    gaps[k + 1] = gaps[k + 1].replace(SIZE, ' '); gaps[k] = gaps[k].replace(SIZE, ' ');
+    var pre = gaps[k].match(new RegExp(N + '\\s*' + U + '\\s*$')) || gaps[k].match(/(\d{1,3})\s*$/), post, each;
+    if (pre) { x.qty = num(pre[1]); gaps[k] = gaps[k].slice(0, pre.index); }
+    else if ((each = gaps[k + 1].match(new RegExp('^\\s*各\\s*' + N + '?\\s*' + U + '?')))) {
+      hits.slice(0, k + 1).forEach(function (y) { if (!y.qty) y.qty = each[1] ? num(each[1]) : 1; }); gaps[k + 1] = gaps[k + 1].slice(each[0].length);
+    } else if ((post = gaps[k + 1].match(new RegExp('^[^\\u3400-\\u9fffA-Za-z\\d]*?[x×X*+:]?\\s*(?:(\\d{1,3})\\s*' + U + '?|([一二兩三四五六七八九十])\\s*' + U + ')')))) { x.qty = num(post[1] || post[2]); gaps[k + 1] = gaps[k + 1].slice(post[0].length); }
+  });
+  hits.forEach(function (x) {
+    if (!x.qty) { var k = hits.indexOf(x) + 1, far = gaps[k].match(new RegExp(N + '\\s*' + U)); if (far) { x.qty = num(far[1]); gaps[k] = gaps[k].replace(far[0], ' '); } } // 中間夾了讀錯的表情符號
+    var id = x.ids.length === 1 ? x.ids[0] : '', same = id && r.items.filter(function (i) { return i.id === id; })[0];
+    if (!id) r.ask = '「' + x.a + '」有好幾種，沒寫清楚。請先問客人，再選是哪一種。';
+    if (!x.qty) { x.qty = 1; r.warn = r.warn || '沒寫數量，先當 1'; }
+    if (same) same.qty += x.qty; else r.items.push({ id: id, qty: x.qty });
+  });
+  s = gaps.join(' ');
+  if (!hits.length && ((m = s.match(/[+x×X*]\s*(\d{1,3})/)) || (m = s.match(new RegExp(N + '\\s*' + U))))) { // 只寫「+2」
+    r.items.push({ id: items.length === 1 ? items[0].id : '', qty: num(m[1]) }); s = s.replace(m[0], ' ');
+    if (items.length > 1) r.ask = '只寫數量，請選是哪一種。';
+  }
+  s = s.replace(new RegExp('(^|\\s)' + U + '(?=\\s|$)', 'g'), ' ').replace(POLITE, ' ');
+  var parts = s.replace(/[^\u3400-\u9fffA-Za-z0-9@_.-]/g, ' ').trim().split(/\s+/).filter(function (x) { return /[\u3400-\u9fffA-Za-z0-9]/.test(x); });
   r.name = parts.shift() || ''; r.note = parts.join(' ');
   return r;
 }
-function parseAll(raw) {
-  var ps = S.data.products.filter(function (p) { return p.on; }), dates = S.data.settings.dates.filter(function (d) { return d >= S.data.today; });
-  var lines = raw.split(/\r?\n/).filter(function (l) { return l.trim(); }), isN = function (l) { return /^\s*\d{1,3}\s*[.、):]/.test(l.normalize('NFKC')) && !/^\s*\d{1,2}:\d\d/.test(l.normalize('NFKC')); };
-  S.skipped = [];
-  if (lines.some(isN)) lines = lines.filter(function (l) { if (isN(l)) return true; S.skipped.push(l.trim()); return false; });
-  lines = lines.filter(function (l) { return !/^\s*\d{1,3}\s*[.、):]\s*$/.test(l.normalize('NFKC')); });
-  var al = aliases(ps), key = function (n, d, items) { return n.replace(/\s/g, '') + '|' + d + '|' + items.map(function (i) { return i.id + i.qty; }).sort().join(); };
-  var have = {}; S.data.orders.forEach(function (o) { if (o.status !== '已取消') have[key(o.name, o.date, o.items)] = 1; });
-  S.rows = lines.map(function (l) { var r = parseLine(l, ps, dates, al); r.raw = l.trim(); r.dup = !!have[key(r.name, r.date, r.items)]; r.use = !r.dup;
-    var prev = r.dup ? [] : S.data.orders.filter(function (o) { return o.status !== '已取消' && o.date === r.date && o.name.replace(/\s/g, '') === r.name; });
-    if (prev.length) r.warn = '同一天已登記過「' + prev.map(function (o) { return itemsText(o.items); }).join('；') + '」，加入會變成另一筆。如果是改數量，請先到取貨表取消舊的。';
-    return r; });
+function sizes(s) { return (norm(s).match(SIZE) || []).map(tight); }
+function byId(list, id) { return list.filter(function (x) { return x.id === id; })[0]; }
+// 直接貼文字：有編號就只取有編號的行
+function splitText(text, skipped) {
+  var lines = text.split(/\r?\n/).map(norm).filter(String), isN = function (l) { return /^\d{1,3}\s*[.、):]/.test(l) && !/^\d{1,2}:\d\d/.test(l); };
+  if (lines.some(isN)) lines = lines.filter(function (l) { if (isN(l)) return true; skipped.push(l); return false; });
+  return lines.filter(function (l) { return !/^\d{1,3}\s*[.、):]$/.test(l); }).map(function (l) { return { name: '', raw: l, n: isN(l) ? +l.match(/^\d+/)[0] : 0 }; });
 }
-function badRow(r) { return !r.name.trim() || !r.date || !r.items.length || r.items.some(function (i) { return !(i.qty >= 1 && i.qty % 1 === 0); }); }
-function vPaste() {
-  if (!S.rows) return '<h1>貼接龍</h1><p>把記事本或群組的接龍整段複製，貼在這裡。重複貼也沒關係，登記過的會自動略過。</p><textarea id="raw" data-f="raw" rows="9" aria-label="接龍內容" placeholder="1. 王小明 吐司2 可頌1 12/25&#10;2. 陳太太 吐司1 12/26 下午">' + h(S.raw) + '</textarea><p><button class="go wide" data-a="parse">整理</button></p>';
-  var ps = S.data.products.filter(function (p) { return p.on; }), ds = S.data.settings.dates.filter(function (d) { return d >= S.data.today; });
-  var use = S.rows.filter(function (r) { return r.use; }), bad = use.filter(badRow).length, dup = S.rows.filter(function (r) { return r.dup; });
-  return '<h1>核對一下</h1><p>要加入 ' + use.length + ' 筆' + (dup.length ? '，已登記過略過 ' + dup.length + ' 筆' : '') + (bad ? '，<b class="danger">紅框 ' + bad + ' 筆要補資料</b>' : '') + '。</p>' +
-    S.rows.map(function (r, i) {
-      if (!r.use) return '';
-      return '<div class="card in' + (badRow(r) ? ' bad' : '') + '"><p class="mute">原文：' + h(r.raw) + '</p>' + (r.warn ? '<p class="danger">' + h(r.warn) + '</p>' : '') +
-        '<div class="wrap" style="flex-wrap:nowrap"><input aria-label="姓名" data-r="' + i + '" data-k="name" value="' + h(r.name) + '" placeholder="姓名"><select aria-label="取貨日" data-r="' + i + '" data-k="date"><option value="">選取貨日</option>' + ds.map(function (d) { return '<option value="' + d + '"' + (d === r.date ? ' selected' : '') + '>' + day(d) + '</option>'; }).join('') + '</select></div>' +
-        r.items.map(function (it, j) { return '<div class="row" style="margin-top:8px"><select aria-label="商品" data-r="' + i + '" data-k="id" data-j="' + j + '">' + ps.map(function (p) { return '<option value="' + p.id + '"' + (p.id === it.id ? ' selected' : '') + '>' + h(p.name) + '</option>'; }).join('') + '</select><input style="width:80px" type="number" min="1" aria-label="數量" data-r="' + i + '" data-k="qty" data-j="' + j + '" value="' + it.qty + '"><button data-a="delItem" data-v="' + i + ',' + j + '" aria-label="刪除這項">✕</button></div>'; }).join('') +
-        (r.time || r.note ? '<p class="mute">' + h([r.time, r.note].filter(String).join('・')) + '</p>' : '') + '<div class="row" style="margin-top:8px"><button data-a="addItem" data-v="' + i + '">＋商品</button><button class="link" data-a="skip" data-v="' + i + '">不要這筆</button></div></div>';
-    }).join('') +
-    (dup.length ? '<details><summary>已登記過的 ' + dup.length + ' 筆</summary><p class="pre mute">' + h(dup.map(function (r) { return r.raw; }).join('\n')) + '</p></details>' : '') +
-    (S.skipped.length ? '<details><summary>沒有編號、當成說明文字略過的 ' + S.skipped.length + ' 行</summary><p class="pre mute">' + h(S.skipped.join('\n')) + '</p></details>' : '') +
-    '<p><button class="go wide" data-a="import"' + (S.busy || !use.length || bad ? ' disabled' : '') + '>' + (S.busy ? '加入中…' : '加入取貨表（' + use.length + ' 筆）') + '</button></p><button class="wide" data-a="reparse">回去重貼</button>';
+// 截圖：記事本留言（名字一行、內容一行以上、時間一行），或群組裡的編號接龍
+function splitShot(text, items, al, skipped) {
+  var U = units(items), QTY = new RegExp('[+x×X*]\\s*\\d{1,3}(?![\\d:\\/])|' + N + '\\s*' + U), NUM = /^(\d{1,3})\s*[.、),]\s*(?!\d)/;
+  var starts = function (l) { l = l.replace(POLITE, '').trim(); var b = spot(l, al); return /^[\d+x×*,、(\-]|^(?:週|周|星期|禮拜|上午|早上|中午|下午|傍晚|晚上)/.test(l) || !!b && b.i === 0; };
+  var pickup = function (l) { var m = l.match(/(?:^|[^\d.\/])(\d{1,2})\s*[\/月]\s*(\d{1,2})/), d = m && realDate(+m[1], +m[2]); return !!d && (d > S.data.today || /[取拿領]/.test(l)); };
+  var isTime = function (l) { // 留言時間不會在未來，所以未來的取貨日不算
+    if (pickup(l)) return false;
+    if (/\d\s*(?:秒|分鐘|小時|天|週|個月)前/.test(l) && l.length < 16) return true;
+    var hit = 0, rest = l.replace(/(?:\d{4}\s*[.\/年-]\s*)?\d{1,2}\s*[.\/月-]\s*\d{1,2}\s*日?|\d{1,2}:\d{2}(?::\d{2})?|昨天|今天|剛剛/g, function () { hit++; return ''; })
+      .replace(/\([一二三四五六日]\)|上午|下午|[AP]M|讚|回覆|已編輯|編輯|已讀|\d+/gi, '').replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
+    return hit > 0 && rest.length <= 1;
+  };
+  var noise = /^(?:.{0,2}讚.{0,4}|回覆|回應|分享|相簿|記事本|貼文|已讀.*|LINE|LTE|[45]G.*|\d{1,3}%?|返回|全部|更多|顯示更多.*|查看.*|輸入.*|說些什麼.*|[^\u3400-\u9fffA-Za-z0-9]+)$/i;
+  var post = /^【|】|https?:|^(?:收單|取貨|時間|地點|登記方式|成分|保存方式|售價|說明|規格|容量|產地)\s*:|^例\)|限量|\$\s*[\d,]+\s*\//;
+  // 店家自己的回覆：「@某某 到貨」「兩個一組」，不是訂單
+  var reply = function (l) { return /^@/.test(l) && !/[+x×*]\s*\d/.test(l) || new RegExp(N + '\\s*' + U + '?\\s*一\\s*組').test(l) || /到貨|缺貨|售完/.test(l) && !QTY.test(l); };
+  var lines = text.split(/\r?\n/).map(function (l) { return tidy(l, al); }).filter(String), top = -1;
+  lines.forEach(function (l, i) { if (/^留言\s*\d{0,4}(?:\s*回應)?$/.test(l)) top = i; }); // 留言區以上是貼文本身，不看
+  var bare = function (l) { return l.replace(NUM, ''); };
+  var L = lines.slice(top + 1).map(function (l) {
+    var b = bare(l), named = !!spot(b, al);
+    var k = isTime(l) ? 'T' : noise.test(l) || !l.replace(POLITE, '').replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '') ? 'N' : /貼文者$/.test(l) ? 'S' : post.test(l) ? 'P' : reply(l) ? 'R'
+      : QTY.test(b) || named && /\d/.test(b) || pickup(l) ? 'O' : named ? 'A' : 'X';
+    return { l: l, k: k, n: NUM.test(l) ? +l.match(NUM)[1] : 0 };
+  }).filter(function (x) { if (x.k === 'P') skipped.push(x.l); return x.k !== 'N' && x.k !== 'P'; });
+  var out = [], cur = null, open = function (name, raw, n) { cur = { name: name, raw: raw, n: n || 0 }; out.push(cur); };
+  var order = function (s) { return QTY.test(s) || !!spot(s, al); };
+
+  if (L.some(function (x) { return x.n && (x.k === 'O' || x.k === 'A'); })) {
+    L.forEach(function (x) {
+      if (x.n) { if (bare(x.l)) open('', bare(x.l), x.n); }
+      else if (x.k === 'T') cur = null;
+      else if (x.k === 'X' || x.k === 'R' || x.k === 'S') { if (cur && x.k === 'X' && !order(cur.raw)) cur.raw += ' ' + x.l; else skipped.push(x.l); }
+      else if (cur && (starts(x.l) || !order(cur.raw))) cur.raw += ' ' + x.l; // 太長而換行的內容
+      else if (!starts(x.l)) open('', x.l); else skipped.push(x.l);
+    });
+    return out;
+  }
+  // 時間寫在內容下面（記事本是這樣），還是夾在名字和內容中間？
+  var below = 0, above = 0, lead = 0, pairs = 0;
+  L.forEach(function (x, i) {
+    var p = L[i - 1], q = L[i + 1];
+    if (x.k === 'T') { if (p && p.k === 'O') below++; if (q && q.k === 'O') above++; }
+    if (x.k === 'O') { if (!starts(x.l)) lead++; if (p && p.k !== 'O' && p.k !== 'T') pairs++; }
+  });
+  var between = above > below, solo = !between && lead > pairs, wait = '', staff = false;
+  L.forEach(function (x) {
+    if (x.k === 'T') {
+      if (between) return;
+      if (wait) { if (cur) cur.raw += ' ' + wait; else skipped.push(wait); }
+      cur = null; wait = ''; staff = false;
+    } else if (staff) skipped.push(x.l);
+    else if (x.k === 'S') { if (wait) skipped.push(wait); wait = ''; cur = null; staff = true; skipped.push(x.l); }
+    else if (x.k === 'R') skipped.push(x.l);
+    else if (x.k === 'O' || wait && x.k === 'A') {
+      if (wait && !(solo && !starts(x.l))) { open(wait, x.l); wait = ''; }
+      else if (cur && starts(x.l)) cur.raw += ' ' + x.l;
+      else if (/\$\s*\d|\d\s*元/.test(x.l)) skipped.push(x.l);
+      else open('', x.l);
+    } else { if (wait) skipped.push(wait); wait = x.l; }
+  });
+  if (wait) skipped.push(wait);
+  return out;
+}
+function cleanName(s) { return s.replace(/[^\u3400-\u9fffA-Za-z0-9 ._-]/g, ' ').replace(/\s+/g, ' ').trim() || s; } // 拿掉名字裡的表情符號
+function who(s) { return tight(s).replace(/[^\u3400-\u9fffa-z0-9]/g, ''); }
+function lines_(items) { return items.map(function (i) { return i.id + '*' + i.qty; }).sort().join(); }
+function within(a, b) { return a.length && a.every(function (x) { return b.some(function (y) { return y.id === x.id && y.qty === x.qty; }); }); }
+function buildRows() { S.rows = []; S.req = uid(); S.shots.forEach(function (s, i) { addRows(i); }); }
+function addRows(i) {
+  var shot = S.shots[i]; if (shot.text === null) return;
+  var items = scope(), al = names(items), dates = pickDays(); shot.skipped = [];
+  (shot.plain ? splitText(shot.text, shot.skipped) : splitShot(shot.text, items, al, shot.skipped)).forEach(function (e) {
+    var r = parseLine(e.raw, items, dates, al), ask;
+    if (e.name) { r.note = [r.name, r.note].filter(String).join(' '); r.name = cleanName(e.name); }
+    r.raw = (e.name ? e.name + '／' : '') + e.raw; r.n = e.n; r.shot = i; r.dup = '';
+    var mine = r.name ? S.rows.filter(function (o) { return o.dup !== '重複出現' && who(o.name) === who(r.name); }) : [], prev = mine[mine.length - 1];
+    // 同一人補一則「12/23 晚取」：把日期補回前一筆
+    if (prev && !r.items.length && (r.date || r.time)) {
+      if (r.date) { prev.date = r.date; prev.when = ''; }
+      if (r.time) prev.time = r.time;
+      prev.raw += ' ⏎ ' + e.raw; checkOld(prev); return;
+    }
+    // 截圖常重疊、留言會被畫面切掉一半：不同張的同一則只留比較完整的
+    var twin = mine.filter(function (o) { return o.n && r.n ? o.n === r.n && lines_(o.items) === lines_(r.items) : o.shot !== i && (within(o.items, r.items) || within(r.items, o.items)); })[0];
+    if (twin) {
+      if (r.items.length > twin.items.length) { twin.items = r.items; twin.raw = r.raw; twin.warn = r.warn; twin.when = r.when; }
+      twin.date = twin.date || r.date; twin.time = twin.time || r.time; twin.note = twin.note || r.note; checkOld(twin);
+      r.dup = '重複出現'; r.use = false;
+    } else { checkOld(r); if (r.use && prev) r.warn = r.warn || '這個名字出現不只一次，請確認不是同一筆'; }
+    S.rows.push(r);
+  });
+}
+// 和已經登記的訂單比對。同一篇貼文、同一人、同樣內容＝登記過
+function checkOld(r) {
+  var posts = {}, vague = r.items.some(function (i) { return !i.id; }), same = 0, other = [], late = '', sum = function (l) { return l.reduce(function (a, i) { return a + i.qty; }, 0); };
+  r.items.forEach(function (i) { var p = i.id && postOf(i.id); if (p) (posts[p.id] = posts[p.id] || []).push(i); });
+  if (vague) { posts = {}; var one = onSale().length === 1 ? onSale()[0].id : S.only; if (one && one !== 'all') posts[one] = r.items; }
+  var ids = Object.keys(posts);
+  ids.forEach(function (id) {
+    var old = S.data.orders.filter(function (o) { return o.post === id && o.status !== '已取消' && who(o.name) === who(r.name); });
+    // 沒寫清楚的那種，上次店家補過了：件數一樣就當成同一筆
+    var eq = old.filter(function (o) { return vague ? o.items.length === posts[id].length && sum(o.items) === sum(posts[id]) : lines_(o.items) === lines_(posts[id]); })[0];
+    if (eq) { same++; if (r.date && eq.date !== r.date) late = r.date; } else other = other.concat(old);
+  });
+  r.dup = ids.length && same === ids.length ? '登記過' + (late ? '，但這裡寫 ' + day(late) + ' 拿，請到取貨頁改日期' : '') : '';
+  r.use = !r.dup;
+  if (other.length && !r.dup) r.warn = '這篇已登記過「' + other.map(function (o) { return itemsText(o.items); }).join('；') + '」，加入會變成另一筆。如果是改數量，請先到取貨頁取消舊的。';
 }
 
-/* 商品 */
+/* ---- 讀接龍的畫面 ---- */
+function onSale() { return S.data.posts.filter(function (p) { return p.on; }); }
+function pickDays() { return S.data.settings.dates.filter(function (d) { return d >= S.data.today; }); }
+function postOf(id) { return S.data.posts.filter(function (p) { return byId(p.items, id); })[0]; }
+function scope() { // 這次要對照的款式；代號 A、B、C 每篇貼文都會重複，所以只在選定一篇時才認
+  var ps = onSale(), one = ps.length === 1 ? ps[0] : byId(ps, S.only), out = [];
+  (one ? [one] : ps).forEach(function (p) { p.items.forEach(function (it) {
+    out.push({ id: it.id, name: (it.code && it.name ? it.code + ' ' : '') + label(p, it), unit: it.unit, code: one ? it.code : '', alias: p.items.length === 1 ? it.name + ' ' + p.title : it.name || (one ? '' : p.title) });
+  }); });
+  return out;
+}
+function notReady() { return !onSale().length ? '請先到「貼文」上架，系統才認得商品。' : onSale().length > 1 && !S.only ? '請先選這是哪一篇貼文的留言。' : ''; }
+function clearShots() { S.shots.forEach(function (s) { delete PH[s.id]; }); S.shots = []; S.rows = null; }
+function pickShots(files) {
+  files = [].filter.call(files, function (f) { return /^image\//.test(f.type); });
+  S.err = notReady() || (files.length ? '' : '請選圖片檔。') || (files.length > 20 ? '一次最多 20 張，請分次讀。' : '');
+  if (S.err) return render();
+  clearShots(); S.busy = true; S.step = '準備圖片…'; render();
+  files.reduce(function (p, f) { return p.then(function () { return cutShot(f).then(function (parts) { S.shots = S.shots.concat(parts); }); }); }, Promise.resolve())
+    .then(function () { readShots(S.shots, buildRows); }, function (e) { clearShots(); S.busy = false; S.err = e.message; render(); });
+}
+// 長截圖切成幾段，切在空白處，避免把字切成兩半
+function cutShot(file) {
+  var u = URL.createObjectURL(file);
+  return img(u).then(function (i) {
+    var w0 = i.naturalWidth, h0 = i.naturalHeight, k = Math.min(1, (h0 >= w0 ? 1200 : 2000) / w0), W = Math.round(w0 * k), H = Math.round(h0 * k), y = 0, out = [];
+    var draw = function (from, n) { var c = canvas(W, n), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, n); x.drawImage(i, 0, from / k, w0, n / k, 0, 0, W, n); return c; };
+    while (y < H) {
+      var end = H;
+      if (H - y > 2700) {
+        var d = draw(y + 2200, 500).getContext('2d').getImageData(0, 0, W, 500).data, best = Infinity;
+        for (var r = 499; r >= 0; r--) { var v = 0; for (var c = 8; c < W; c += 4) v += Math.abs(d[(r * W + c) * 4 + 1] - d[(r * W + c - 4) * 4 + 1]); if (v < best) { best = v; end = y + 2200 + r; } }
+      }
+      var cv = draw(y, end - y), data = cv.toDataURL('image/jpeg', .85), id = 'shot:' + uid();
+      if (data.length > 2600000) data = cv.toDataURL('image/jpeg', .6);
+      PH[id] = data; out.push({ id: id, w: W, h: end - y, text: null, err: '' }); y = end;
+    }
+    return out;
+  }).finally(function () { URL.revokeObjectURL(u); });
+}
+function readShots(list, then) {
+  S.busy = true; S.err = '';
+  list.reduce(function (p, s, i) {
+    return p.then(function () {
+      if (!S.token) return;
+      S.step = '讀取中，第 ' + (i + 1) + ' / ' + list.length + ' 張…'; render();
+      return call('adminOcr', [S.token, PH[s.id]], 1).then(function (t) { s.text = t; s.err = ''; }, function (e) { s.err = e.message; });
+    });
+  }, Promise.resolve()).then(function () { if (!S.token) throw new Error('請重新登入，再讀一次。'); return refresh(); })
+    .then(function () { S.busy = false; then(); render(); scrollTo(0, 0); }, function (e) { S.busy = false; clearShots(); S.err = e.message; render(); });
+}
+function rowShort(r) { // 成組賣的，數量有沒有湊滿
+  var m = {}, msg = '';
+  r.items.forEach(function (i) { var p = i.id && postOf(i.id); if (p) (m[p.id] = m[p.id] || { p: p, l: [] }).l.push(i); });
+  Object.keys(m).forEach(function (k) { var c = cost(m[k].p, m[k].l); if (c.short) msg = m[k].p.setSize + ' 個一組，還差 ' + c.short + ' 個。請先問客人再改數量。'; });
+  return msg;
+}
+function badRow(r) { return !r.name.trim() || !r.items.length || r.items.some(function (i) { return !i.id || !(i.qty >= 1 && i.qty % 1 === 0); }) || !!rowShort(r); }
+function vPaste() {
+  var ps = onSale();
+  if (!S.rows) {
+    if (S.busy) return '<h1>讀接龍</h1><div class="note" role="status">' + h(S.step || '整理中…') + '</div>';
+    return '<h1>讀接龍</h1>' + (ps.length > 1 ? '<label>1. 這是哪一篇貼文的留言？</label>' + chips(ps.map(function (p) { return p.id; }).concat('all'), S.only, 'only', function (id) { return id === 'all' ? '不只一篇' : byId(ps, id).title; }) + '<label>2. 選留言的截圖</label>' : '<p>把留言截圖選進來，就會整理成訂單。</p>') +
+      '<div class="file go">選截圖<input id="shots" type="file" accept="image/*" multiple aria-label="選截圖"></div><p class="mute">一次最多 20 張。重複截到、之前讀過的都沒關係，同一筆只算一次。</p>' +
+      '<details><summary>改用貼文字</summary><textarea id="raw" data-f="raw" rows="7" aria-label="接龍內容" placeholder="1. 王小明 A+1 B+2">' + h(S.raw) + '</textarea><p><button class="wide" data-a="parse">整理</button></p></details>';
+  }
+  var use = S.rows.filter(function (r) { return r.use; }), bad = use.filter(badRow).length, nod = use.filter(function (r) { return !r.date; }).length, wait = S.shots.filter(function (s) { return s.err; }).length, items = scope();
+  return '<h1>核對一下</h1><p>讀到 ' + use.length + ' 筆新的' + (bad ? '，<b class="danger">紅框 ' + bad + ' 筆要處理</b>' : '') + '。' + (S.shots[0] && S.shots[0].plain ? '' : '數字可能看錯，請對著截圖看一遍。') + '</p>' +
+    (nod && pickDays().length ? '<details><summary>' + nod + ' 筆沒寫取貨日，可以不填，或一次填同一天</summary>' + chips(pickDays(), '', 'fillDate', day) + '</details>' : '') +
+    S.shots.map(function (s, k) {
+      var mine = [], gone = [];
+      S.rows.forEach(function (r, i) { if (r.shot === k) (r.use ? mine : gone).push(i); });
+      return '<section>' + (s.plain ? '' : '<h2>第 ' + (k + 1) + ' 張</h2><div class="shot" data-i="' + k + '" tabindex="0" aria-label="第 ' + (k + 1) + ' 張截圖"><img alt="接龍截圖" style="aspect-ratio:' + s.w + '/' + s.h + '" data-ph="' + s.id + '"></div>') +
+        (s.err ? '<div class="err">' + h(s.err) + '<p><button data-a="reread" data-v="' + k + '"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '讀取中…' : '再讀一次') + '</button></p></div>' : mine.length ? '' : '<p>這張沒有新的訂單。</p>') +
+        mine.map(function (i) { return vRow(S.rows[i], i, items); }).join('') + '<button data-a="addRow" data-v="' + k + '">＋ 漏掉的，補一筆</button>' +
+        (gone.length ? '<details><summary>略過 ' + gone.length + ' 筆</summary>' + gone.map(function (i) { var r = S.rows[i]; return '<div class="row"><span class="mute">' + h(r.dup + '：' + (r.raw || r.name)) + '</span><button data-a="unskip" data-v="' + i + '" style="white-space:nowrap">還是要</button></div>'; }).join('') + '</details>' : '') +
+        (s.skipped && s.skipped.length ? '<details><summary>不像訂單的字，' + s.skipped.length + ' 行</summary><p class="pre mute">' + h(s.skipped.join('\n')) + '</p></details>' : '') + '</section>';
+    }).join('') +
+    '<p style="margin-top:28px"><button class="go wide" data-a="import"' + (S.busy || !use.length || bad ? ' disabled' : '') + '>' + (S.busy ? '處理中…' : bad ? '先處理紅框的 ' + bad + ' 筆' : '加入訂單（' + use.length + ' 筆）') + '</button></p>' + (wait ? '<p class="danger">還有 ' + wait + ' 張沒讀到，加入後要重新選圖。</p>' : '') + '<button class="wide" data-a="reparse">全部重來</button>';
+}
+function vRow(r, i, items) {
+  var warn = [rowShort(r), r.items.some(function (x) { return !x.id; }) ? r.ask : '', r.date ? '' : r.when, r.warn].filter(Boolean);
+  return '<div class="card in' + (badRow(r) ? ' bad' : '') + '">' + (r.raw ? '<p class="mute">讀到：' + h(r.raw) + '</p>' : '') + (warn.length ? '<p class="danger">' + warn.map(h).join('<br>') + '</p>' : '') +
+    '<div class="wrap" style="flex-wrap:nowrap"><input aria-label="姓名" data-r="' + i + '" data-k="name" value="' + h(r.name) + '" placeholder="姓名"><input type="date" aria-label="取貨日，可不填" data-r="' + i + '" data-k="date" value="' + h(r.date) + '"></div>' +
+    r.items.map(function (it, j) { return '<div class="row" style="margin-top:8px"><select aria-label="商品" data-r="' + i + '" data-k="id" data-j="' + j + '"><option value="">請選哪一種</option>' + items.map(function (p) { return '<option value="' + p.id + '"' + (p.id === it.id ? ' selected' : '') + '>' + h(p.name) + '</option>'; }).join('') + '</select><input style="width:80px" type="number" inputmode="numeric" min="1" aria-label="數量" data-r="' + i + '" data-k="qty" data-j="' + j + '" value="' + it.qty + '"><button data-a="delItem" data-v="' + i + ',' + j + '" aria-label="刪除這項">✕</button></div>'; }).join('') +
+    (r.time || r.note ? '<p class="mute">備註：' + h([r.time, r.note].filter(String).join('・')) + '</p>' : '') + '<div class="row" style="margin-top:8px"><button data-a="addItem" data-v="' + i + '">＋商品</button><button class="link" data-a="skip" data-v="' + i + '">不要這筆</button></div></div>';
+}
+
+/* ---- 貼文 ---- */
+var RISK = /免疫力?|抵抗力|防禦力|明目|護眼|雙眼|補血|補腎|滋陰|養顏|氣色|好肌膚|抗老|衰老|老化|新陳代謝|疲勞|排毒|減肥|瘦身|降血[壓糖脂]|抗氧化|抗發炎|治療|預防|改善|療效|暖胃/g;
+function risk(e) { var m = (e.title + e.desc).match(RISK) || [], s = {}; m.forEach(function (x) { s[x] = 1; }); m = Object.keys(s); return m.length ? '如果是食品，「' + m.join('、') + '」可能被認定誇大或療效，建議拿掉。' : ''; }
 function vGoods() {
+  if (S.note) return vNotice();
   if (S.pub) return vPub();
   if (S.edit) return vEdit();
-  var on = S.data.products.filter(function (p) { return p.on; }), off = S.data.products.filter(function (p) { return !p.on; }).reverse();
+  var on = onSale().slice().reverse(), off = S.data.posts.filter(function (p) { return !p.on; }).reverse();
   var row = function (p) {
-    return '<div class="card in"><div class="row" style="justify-content:flex-start">' + pic(p, 'thumb') + '<div><h3>' + h(p.name) + '</h3><span class="mute">' + money(p.price) + ' /' + h(p.unit) + '・已登記 ' + p.sold + (p.limit !== '' ? ' / ' + p.limit : '') + (p.closed ? '・已收單' : '') + '</span></div></div><div class="wrap" style="margin-top:10px">' +
-      (p.on ? '<button class="go" data-a="pub" data-v="' + p.id + '">發到 LINE</button><button data-a="edit" data-v="' + p.id + '">修改</button><button data-a="off" data-v="' + p.id + '">下架</button>' : '<button data-a="again" data-v="' + p.id + '">再開一次</button>') + '</div></div>';
+    var mine = live().filter(function (o) { return o.post === p.id; }), n = function (s) { return people(mine.filter(function (o) { return o.status === s; })); };
+    return '<div class="card in"><div class="row" style="justify-content:flex-start">' + (p.photos[0] ? '<img class="thumb" alt="" data-ph="' + h(p.photos[0]) + '">' : '') + '<div><h3>' + h(p.title) + '</h3><span class="mute">等到貨 ' + n('已登記') + ' 人・等人拿 ' + n('已到貨') + ' 人' + (p.closed ? '・已收單' : '') + '</span></div></div><div class="wrap" style="margin-top:10px">' +
+      (n('已登記') + n('已到貨') ? '<button class="go" data-a="notice" data-v="' + p.id + '">到貨通知</button>' : '') + (p.on ? '<button data-a="pub" data-v="' + p.id + '">貼文內容</button><button data-a="edit" data-v="' + p.id + '">修改</button><button data-a="off" data-v="' + p.id + '">下架</button>' : '<button data-a="again" data-v="' + p.id + '">再開一次</button>') + '</div></div>';
   };
-  return '<h1>商品</h1><button class="go wide" data-a="new">＋ 拍照上架新品</button>' + (on.length ? '<h2>上架中</h2>' + on.map(row).join('') : '<p>還沒有上架中的商品。</p>') + (off.length ? '<details><summary>已下架 ' + off.length + ' 項</summary>' + off.map(row).join('') + '</details>' : '');
+  return '<h1>貼文</h1><button class="go wide" data-a="new">＋ 新貼文</button>' + (on.length ? '<h2>上架中</h2>' + on.map(row).join('') : '<p>還沒有上架中的貼文。</p>') + (off.length ? '<details' + (on.length ? '' : ' open') + '><summary>已下架 ' + off.length + ' 篇</summary>' + off.map(row).join('') + '</details>' : '');
 }
+function newItem(code) { return { id: '', code: code, name: '', price: '', unit: '', limit: '', bulkQty: '', bulkPrice: '' }; }
 function vEdit() {
-  var e = S.edit, f = function (k, l, extra) { return '<label for="e' + k + '">' + l + '</label><input id="e' + k + '" data-e="' + k + '" value="' + h(e[k]) + '" ' + (extra || '') + '>'; };
-  return '<h1>' + (e.id ? '修改商品' : '上架新品') + '</h1><label for="file">照片 <small>直接拍，或選現成的圖</small></label><input id="file" type="file" accept="image/*">' +
-    (e.photo || e.photoId ? '<p><img class="photo" style="border-radius:10px" alt="商品照片"' + (e.photo ? ' src="' + e.photo + '"' : ' data-ph="' + h(e.photoId) + '"') + '></p>' : '') +
-    f('name', '品名', 'maxlength="40"') + '<div class="wrap" style="flex-wrap:nowrap"><div style="flex:1">' + f('price', '價格', 'type="number" inputmode="decimal" min="0"') + '</div><div style="flex:1">' + f('unit', '單位', 'maxlength="6" placeholder="份"') + '</div></div>' +
-    '<label for="edesc">說明 <small>可不填</small></label><textarea id="edesc" data-e="desc" rows="3" maxlength="300">' + h(e.desc) + '</textarea>' +
-    f('limit', '限量幾份 <small>不限就留空</small>', 'type="number" inputmode="numeric" min="0"') + f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
-    '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架，並產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不存，回上一頁</button>';
+  var e = S.edit, set = e.mode === '成組', many = e.items.length > 1;
+  var f = function (k, l, extra) { return '<label for="e' + k + '">' + l + '</label><input id="e' + k + '" data-e="' + k + '" value="' + h(e[k]) + '" ' + (extra || '') + '>'; };
+  var g = function (i, k, ph, extra) { return '<input data-i="' + i + '" data-k="' + k + '" aria-label="' + (many ? e.items[i].code + ' ' : '') + ph + '" placeholder="' + ph + '" value="' + h(e.items[i][k]) + '" ' + (extra || '') + '>'; }, n = 'type="number" inputmode="numeric" min="0"';
+  return '<h1>' + (e.id ? '修改貼文' : '新貼文') + '</h1>' + f('title', '標題', 'maxlength="60" placeholder="例如 手工蛋糕"') +
+    '<label for="edesc">介紹 <small>可以直接貼你寫好的文案</small></label><textarea id="edesc" data-e="desc" rows="6" maxlength="2000">' + h(e.desc) + '</textarea><p class="danger" id="risk">' + h(risk(e)) + '</p>' +
+    '<label>怎麼賣</label>' + chips(['單件', '成組'], e.mode, 'mode', function (v) { return v === '單件' ? '一個一個賣' : '幾個一組，可混搭'; }) +
+    (set ? '<div class="wrap" style="flex-wrap:nowrap"><div style="flex:1">' + f('setSize', '幾個一組', n) + '</div><div style="flex:1">' + f('setPrice', '一組多少錢', n) + '</div></div>' : '') +
+    '<label>款式</label>' + e.items.map(function (it, i) {
+      return '<div class="card in">' + (many || set ? '<div class="wrap" style="flex-wrap:nowrap">' + (many ? '<input data-i="' + i + '" data-k="code" aria-label="代號" maxlength="1" style="width:52px;text-align:center;text-transform:uppercase" value="' + h(it.code) + '">' : '') + g(i, 'name', '名稱，例如 原味 6吋', 'maxlength="40"') + (many ? '<button data-a="delKind" data-v="' + i + '" aria-label="刪除款式 ' + h(it.code) + '">✕</button>' : '') + '</div>' : '') +
+        (set ? '' : '<div class="wrap" style="flex-wrap:nowrap;margin-top:8px">' + g(i, 'price', '價格', n) + g(i, 'unit', '單位（個）', 'maxlength="6"') + '</div>') +
+        '<details' + (it.limit !== '' || it.bulkQty !== '' ? ' open' : '') + '><summary>' + (set ? '限量' : '多件優惠、限量') + '</summary>' + (set ? '' : '<div class="wrap" style="flex-wrap:nowrap">' + g(i, 'bulkQty', '買幾件', n) + g(i, 'bulkPrice', '共多少錢', n) + '</div>') + '<p>' + g(i, 'limit', '限量幾件，不限留空', n) + '</p></details></div>';
+    }).join('') + '<button data-a="addKind">＋ 加一個款式</button>' +
+    '<label>圖片 <small>最多 4 張，原圖上架不裁切</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
+    (e.photos.length < 4 ? '<div class="file alt">選圖或拍照<input id="file" type="file" accept="image/*" multiple aria-label="選圖或拍照"></div>' : '') +
+    '<div class="card in"><b>還沒做海報？</b><p class="mute">上面填好後複製指令，和產品照片一起貼給你平常用的 AI，做好再回來選圖。</p><button data-a="copyAi">複製 AI 做圖指令</button></div>' +
+    f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
+    '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架，產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不存，回上一頁</button>';
 }
-function link() { return S.data.settings.url || S.data.url; }
+function kindLines(p, icon) {
+  var many = p.items.length > 1, l = p.items.map(function (it) { return (many ? [it.code, it.name].filter(String).join(' ') : it.name) + (p.mode === '成組' ? '' : ' ' + icon + unitPrice(it)) + (it.limit !== '' ? '（限量 ' + it.limit + '）' : ''); }).map(function (x) { return x.trim(); }).filter(String);
+  return p.mode === '成組' ? l.concat(icon + money(p.setPrice) + '（' + p.setSize + ' 個一組，可混搭）') : l;
+}
+function aiText(e) {
+  var p = { mode: e.mode, setSize: e.setSize, setPrice: e.setPrice, items: e.items.map(function (i) { return Object.assign({}, i, { unit: String(i.unit).trim() || '個' }); }) }, desc = e.desc.trim();
+  return ['請用我附上的產品照片，做一張直式商品海報（比例 4:5），要發在 LINE 群組給客人看。', '', '【海報上只能出現這些字，照抄，不要改寫或增加】', '店名：' + S.data.settings.shop, '品名：' + e.title.trim(), '售價：\n' + kindLines(p, '').join('\n'), desc ? '介紹（挑 2～3 個重點就好）：\n' + desc : null, '',
+    '【畫面】', '・品名最大，放在左上', '・售價放在右下，一眼就看得到', e.items.length > 1 ? '・每個款式都要標上英文代號' : null, '・米白暖色底、木桌、自然光，用和產品原料有關的東西點綴', '・字要大，手機上看得清楚，畫面不要塞滿', '',
+    '【不要做】', '・不要加上我沒提供的文字、英文、認證標章或數字', '・不要寫營養、健康或療效', '・不要改變產品的外觀、份量和包裝；包裝標籤上的字要和照片一樣，做不到就讓標籤不要入鏡'].filter(function (x) { return x !== null; }).join('\n');
+}
 function postText(p) {
-  var s = S.data.settings, ds = s.dates.filter(function (d) { return d >= S.data.today; }), u = link();
-  return ['【' + p.name + '】' + money(p.price) + '／' + p.unit + (p.limit !== '' ? '（限量 ' + p.limit + '）' : ''), p.desc, '',
-    p.deadline ? '收單：' + when(p.deadline) : null, ds.length ? '取貨：' + ds.map(day).join('、') : null, s.slots.length ? '時間：' + s.slots.join('、') : null, s.place ? '地點：' + s.place : null, '',
-    '登記方式，選一種就好：', u ? '① 點連結登記，不用登入\n' + u : null, (u ? '② ' : '') + '在下面接龍：姓名 品項數量 取貨日', '例）王小明 ' + p.name + '2' + (ds[0] ? ' ' + day(ds[0]).split('（')[0] : '')
-  ].filter(function (x) { return x !== null; }).join('\n').replace(/\n{3,}/g, '\n\n');
+  var s = S.data.settings, ds = pickDays(), u = s.url || S.data.url, many = p.items.length > 1, eg = many ? (p.mode === '成組' && p.setSize !== 2 ? p.items[0].code + '+' + p.setSize : p.items[0].code + '+1、' + p.items[1].code + '+1') : '+' + (p.mode === '成組' ? p.setSize : 1);
+  return ['【' + p.title + '】', p.desc || null, ''].concat(kindLines(p, '💰'), ['', p.deadline ? '⏰ ' + when(p.deadline) + ' 收單' : null, ds.length ? '📅 取貨：' + ds.map(day).join('、') : null, s.place ? '📍 ' + s.place : null, '',
+    '登記方式，選一種就好：', u ? '① 點連結，不用登入\n' + u : null, (u ? '② ' : '') + '在下面留言：' + eg + (ds.length ? '，' + day(ds[0]).split('（')[0] + ' 拿' : '')]).filter(function (x) { return x !== null; }).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 function vPub() {
-  var p = S.pub;
-  return '<h1>發到 LINE</h1>' + (S.data.settings.dates.some(function (d) { return d >= S.data.today; }) ? '' : '<div class="err">還沒設定取貨日期，客人無法登記。請先到「設定」加上日期。</div>') +
-    '<h2>1. 存這張圖</h2><p class="mute">手機長按圖片就能儲存。</p><img id="poster" alt="' + h(p.name) + ' 商品圖"><p><a id="dl" download="商品圖.jpg">下載圖片</a></p>' +
-    '<h2>2. 複製文字</h2><div class="card in pre" id="post">' + h(postText(p)) + '</div><button class="go wide" data-a="copyPost">複製文字</button>' +
-    '<h2>3. 貼到群組記事本</h2><p>開新記事本，放圖、貼文字、發佈。</p><button class="wide" data-a="closePub">完成</button>';
+  return '<h1>發到 LINE</h1><ol><li>複製下面的文字</li><li>到群組開新的記事本，放上你做好的圖</li><li>貼上文字，發佈</li></ol><button class="go wide" data-a="copyPost">複製文字</button><div class="card in pre" id="post">' + h(postText(S.pub)) + '</div><button class="wide" data-a="closePub">完成</button>';
+}
+/* 到貨通知 */
+function tags(list) { var m = {}, out = []; list.forEach(function (o) { if (!m[who(o.name)]) { m[who(o.name)] = 1; out.push('@' + o.name); } }); return out; }
+function shareLink(t) { return '<a class="btn" target="_blank" rel="noopener" href="https://line.me/R/share?text=' + encodeURIComponent(t) + '">開 LINE 傳送</a>'; }
+function vNotice() {
+  var n = S.note, p = byId(S.data.posts, n.id), mine = live().filter(function (o) { return o.post === n.id; }), wait = mine.filter(function (o) { return o.status === '已登記'; }), here = mine.filter(function (o) { return o.status === '已到貨'; });
+  var yes = wait.filter(function (o) { return !n.no[o.code]; }), again = '【' + p.title + '】還有幾位沒來拿\n' + tags(here).join(' ') + '\n再麻煩抽空來拿，謝謝！' + (S.data.settings.place ? '\n📍 ' + S.data.settings.place : '');
+  return '<h1>到貨通知</h1><p><b>' + h(p.title) + '</b></p>' +
+    (n.text ? '<div class="card in"><b>已標記到貨，把這段傳出去：</b><p class="pre" id="msg">' + h(n.text) + '</p><div class="wrap"><button class="go" data-a="copyMsg">複製</button>' + shareLink(n.text) + '</div><p class="mute">貼上的 @名字，LINE 不一定會跳通知。要確定對方收到，請自己打 @ 再點選人名。</p></div>' : '') +
+    '<h2>還沒通知 ' + wait.length + ' 筆</h2>' + (wait.length ? '<p class="mute">這次沒到的，把勾拿掉。</p><div class="card in">' + wait.map(function (o) { return '<label class="tick"><input type="checkbox" data-n="' + o.code + '"' + (n.no[o.code] ? '' : ' checked') + '><span><b>' + h(o.name) + '</b> ' + h(itemsText(o.items)) + '</span></label>'; }).join('') + '</div><button class="go wide" data-a="arrive"' + (S.busy || !yes.length ? ' disabled' : '') + '>' + (S.busy ? '處理中…' : '到貨了，產生通知（' + yes.length + ' 筆）') + '</button>' : '<p>都通知過了。</p>') +
+    (here.length ? '<h2>通知過，還沒來拿 ' + here.length + ' 筆</h2><div class="card in">' + here.map(function (o) { return '<p><b>' + h(o.name) + '</b> ' + h(itemsText(o.items)) + '　' + money(o.total) + '</p>'; }).join('') + '</div><div class="wrap"><button data-a="copyAgain" data-v="' + h(again) + '">複製提醒文字</button>' + shareLink(again) + '</div>' : '') + '<p><button class="wide" data-a="closeN">回貼文</button></p>';
 }
 function img(src) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no(new Error('這張圖片打不開，請換一張（建議 JPG 或 PNG）。')); }; i.src = src; }); }
 function canvas(w, hh) { var c = document.createElement('canvas'); c.width = w; c.height = hh; return c; }
+// 海報上有小字，盡量保留解析度；太大時先降畫質，再縮尺寸
 function shrink(file) {
   var u = URL.createObjectURL(file);
   return img(u).then(function (i) {
-    var size = 1080, q = .86, first = null, out;
+    var size = 1440, q = .86, out;
     do {
       var k = Math.min(1, size / Math.max(i.naturalWidth, i.naturalHeight)), c = canvas(Math.round(i.naturalWidth * k), Math.round(i.naturalHeight * k)), x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
-      if (!first) first = c.toDataURL('image/jpeg', .92);
       out = c.toDataURL('image/jpeg', q);
-      if (q > .6) q -= .08; else size *= .85;
-    } while (out.length > 94000);
-    return { small: out, big: first };
+      if (q > .7) q -= .05; else size *= .88;
+    } while (out.length > 400000);
+    return out;
   }).finally(function () { URL.revokeObjectURL(u); });
-}
-function fit(x, t, max, size, weight) { do { x.font = weight + ' ' + size + 'px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; size -= 2; } while (x.measureText(t).width > max && size > 22); }
-function poster() {
-  var p = S.pub, el = $('#poster'); if (!p || !el) return;
-  var src = ORIG[p.photoId] || PH[p.photoId], c = canvas(1080, 1350), x = c.getContext('2d');
-  var get = src ? img(src) : p.photoId ? call('getPhotos', [[p.photoId]], 2).then(function (m) { PH[p.photoId] = m[p.photoId]; return img(m[p.photoId]); }) : Promise.resolve(null);
-  get.catch(function () { toast('照片沒讀到，先產生文字版'); return null; }).then(function (i) {
-    if (S.pub !== p) return;
-    x.fillStyle = '#fff'; x.fillRect(0, 0, 1080, 1350); x.fillStyle = '#e6ebe4'; x.fillRect(0, 0, 1080, 960);
-    if (i) { var k = Math.max(1080 / i.naturalWidth, 960 / i.naturalHeight), w = 1080 / k, hh = 960 / k; x.drawImage(i, (i.naturalWidth - w) / 2, (i.naturalHeight - hh) / 2, w, hh, 0, 0, 1080, 960); }
-    x.textBaseline = 'middle'; x.fillStyle = '#1c2823'; fit(x, p.name, 960, 84, 800); x.fillText(p.name, 60, 1050);
-    var a = money(p.price), b = ' /' + p.unit; x.font = '800 92px "PingFang TC","Noto Sans TC",sans-serif'; var wa = x.measureText(a).width; x.font = '500 46px "PingFang TC","Noto Sans TC",sans-serif'; var wb = x.measureText(b).width;
-    x.fillStyle = '#ffd94a'; x.fillRect(60, 1120, wa + wb + 64, 124); x.fillStyle = '#bf2419'; x.font = '800 92px "PingFang TC","Noto Sans TC",sans-serif'; x.fillText(a, 92, 1186); x.fillStyle = '#1c2823'; x.font = '500 46px "PingFang TC","Noto Sans TC",sans-serif'; x.fillText(b, 92 + wa, 1194);
-    var foot = [S.data.settings.shop, p.deadline ? when(p.deadline) + ' 收單' : '', p.limit !== '' ? '限量 ' + p.limit + ' ' + p.unit : ''].filter(String).join('　'); x.fillStyle = '#5d6b64'; fit(x, foot, 960, 38, 500); x.fillText(foot, 60, 1298);
-    var url = c.toDataURL('image/jpeg', .9); el = $('#poster'); if (el) { el.src = url; $('#dl').href = url; }
-  });
 }
 
 /* 設定 */
@@ -345,84 +641,104 @@ function vSet() {
   var s = S.set, f = function (k, l, ph) { return '<label for="s' + k + '">' + l + '</label><input id="s' + k + '" data-s="' + k + '" value="' + h(s[k]) + '" placeholder="' + (ph || '') + '">'; };
   var del = function (k) { return function (v, i) { return '<button data-a="delSet" data-v="' + k + ',' + i + '" aria-label="移除 ' + h(v) + '">' + h(k === 'dates' ? day(v) : v) + ' ✕</button>'; }; };
   return '<h1>設定</h1>' + f('shop', '店名') + f('place', '取貨地點') +
-    '<label for="nd">取貨日期</label><div class="wrap">' + s.dates.map(del('dates')).join('') + '</div><div class="row" style="margin-top:8px"><input type="date" id="nd" min="' + S.data.today + '"><button data-a="addDate" style="white-space:nowrap">加入</button></div>' +
-    '<label for="nt">取貨時間 <small>不限就不用加</small></label><div class="wrap">' + s.slots.map(del('slots')).join('') + '</div><div class="row" style="margin-top:8px"><input id="nt" placeholder="例如 下午 2–6 點" maxlength="20"><button data-a="addSlot" style="white-space:nowrap">加入</button></div>' +
+    '<label for="nd">取貨日期 <small>不填也可以，客人就等到貨通知再來</small></label><div class="wrap">' + s.dates.map(del('dates')).join('') + '</div><div class="row" style="margin-top:8px"><input type="date" id="nd" min="' + S.data.today + '"><button data-a="addDate" style="white-space:nowrap">加入</button></div>' +
+    '<label for="nt">取貨時間 <small>不限就不用加</small></label><div class="wrap">' + s.slots.map(del('slots')).join('') + '</div><div class="row" style="margin-top:8px"><input id="nt" placeholder="例如 晚上" maxlength="20"><button data-a="addSlot" style="white-space:nowrap">加入</button></div>' +
     '<label for="snotice">公告 <small>可不填</small></label><textarea id="snotice" data-s="notice" rows="3" maxlength="200">' + h(s.notice) + '</textarea>' + f('url', '訂購網址 <small>通常留空，會自動帶入</small>', h(S.data.url)) +
     '<p><button class="go wide" data-a="saveSet"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : '儲存設定') + '</button></p><div class="wrap"><button data-a="toShop">看客人的頁面</button><button data-a="logout">登出</button></div>';
 }
 function refresh() { return call('adminData', [S.token], 2).then(function (d) { S.data = d; }); }
-function find(id) { return S.data.products.filter(function (p) { return p.id === id; })[0]; }
+function setStatus(codes, to, then) { act(call('adminSetStatus', [S.token, codes, to], 2), function () { S.data.orders.forEach(function (o) { if (codes.indexOf(o.code) >= 0) o.status = to; }); if (then) then(); }); }
+function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; }); if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
 
 /* ---- 事件 ---- */
 function arm(v) { if (armed === v) { armed = null; return true; } armed = v; render(); setTimeout(function () { if (armed === v) { armed = null; render(); } }, 4000); return false; }
+function top_() { render(); scrollTo(0, 0); }
 var A = {
-  reload: function () { S.err = ''; render(); loadShop(); },
+  reload: function () { S.err = ''; render(); loadShop(); }, more: function (v) { S.open[v] = !S.open[v]; render(); },
   inc: function (v) { S.cart[v] = (S.cart[v] || 0) + 1; S.req = null; render(); }, dec: function (v) { S.cart[v]--; S.req = null; render(); },
   date: function (v) { S.form.date = v; S.req = null; render(); }, time: function (v) { S.form.time = v; S.req = null; render(); },
-  send: send, back: function () { S.view = 'shop'; render(); scrollTo(0, 0); },
+  send: send, back: function () { S.view = 'shop'; top_(); },
   cancel: function (v) { if (arm(v)) act(call('cancelOrder', [v]), function () { save('mine', load('mine', []).filter(function (o) { return o.code !== v; })); toast('已取消'); loadShop(); }); },
-  toAdmin: function () { S.view = 'admin'; S.err = ''; render(); scrollTo(0, 0); if (S.token) A.refresh(); }, toShop: function () { S.view = 'shop'; S.err = ''; render(); loadShop(); scrollTo(0, 0); },
+  toAdmin: function () { S.view = 'admin'; S.err = ''; top_(); if (S.token) A.refresh(); }, toShop: function () { S.view = 'shop'; S.err = ''; top_(); loadShop(); },
   login: function () { var pw = $('#pw').value; act(call('adminLogin', [pw]).then(function (t) { S.token = t; return refresh(); }), function () {}); },
-  logout: function () { S.token = ''; S.data = null; S.set = null; render(); },
-  tab: function (v) { S.tab = v; S.err = ''; S.edit = S.pub = S.set = null; render(); scrollTo(0, 0); },
-  refresh: function () { act(refresh(), function () {}); }, day: function (v) { S.day = v; render(); },
-  picked: function (v) { var o = S.data.orders.filter(function (x) { return x.code === v; })[0], to = o.status === '已取貨' ? '待取貨' : '已取貨'; act(call('adminSetStatus', [S.token, v, to], 2), function () { o.status = to; }); },
-  void: function (v) { if (arm(v)) act(call('adminSetStatus', [S.token, v, '已取消'], 2).then(refresh), function () { toast('已取消'); }); },
+  logout: function () { S.token = ''; S.data = null; S.set = null; clearShots(); render(); },
+  tab: function (v) { S.tab = v; S.err = ''; S.edit = S.pub = S.set = S.note = null; S.just = {}; S.find = ''; top_(); },
+  refresh: function () { S.just = {}; act(refresh(), function () {}); }, day: function (v) { S.day = v; S.just = {}; S.find = ''; render(); },
+  picked: function (v) { var o = S.data.orders.filter(function (x) { return x.code === v; })[0], back = o.status === '已取貨'; if (!back) S.just[v] = o.status; setStatus([v], back ? S.just[v] || '已到貨' : '已取貨'); },
+  void: function (v) { if (arm(v)) setStatus([v], '已取消', function () { toast('已取消'); }); },
   copyList: function () { copy(listText()); }, print: function () { window.print(); },
+  only: function (v) { S.only = v; S.err = ''; render(); },
   parse: function () {
-    if (!S.data.products.some(function (p) { return p.on; })) S.err = '請先到「商品」上架，系統才認得品名。';
-    else if (!S.data.settings.dates.some(function (d) { return d >= S.data.today; })) S.err = '請先到「設定」加上取貨日期。';
-    else if (!S.raw.trim()) S.err = '還沒貼上內容。';
-    else { act(refresh(), function () { parseAll(S.raw); S.req = uid(); }); return; }
-    render();
+    S.err = notReady() || (S.raw.trim() ? '' : '還沒貼上內容。');
+    if (S.err) return render();
+    act(refresh(), function () { S.shots = [{ text: S.raw, plain: true }]; buildRows(); });
   },
-  reparse: function () { S.rows = null; S.err = ''; render(); }, skip: function (v) { S.rows[v].use = false; S.req = uid(); render(); },
-  addItem: function (v) { var r = S.rows[v], p = S.data.products.filter(function (p) { return p.on && !r.items.some(function (i) { return i.id === p.id; }); })[0]; if (p) { r.items.push({ id: p.id, qty: 1 }); S.req = uid(); render(); } },
+  reread: function (v) { readShots([S.shots[v]], function () { addRows(+v); }); },
+  reparse: function () { clearShots(); S.err = ''; top_(); },
+  skip: function (v) { S.rows[v].use = false; S.rows[v].dup = S.rows[v].dup || '不要的'; S.req = uid(); render(); }, unskip: function (v) { S.rows[v].use = true; S.rows[v].dup = ''; S.req = uid(); render(); },
+  fillDate: function (v) { S.rows.forEach(function (r) { if (r.use && !r.date) r.date = v; }); S.req = uid(); render(); },
+  addRow: function (v) { S.rows.push({ name: '', date: '', time: '', note: '', warn: '', dup: '', items: [{ id: '', qty: 1 }], raw: '', shot: +v, use: true }); S.req = uid(); render(); },
+  addItem: function (v) { S.rows[v].items.push({ id: '', qty: 1 }); S.req = uid(); render(); },
   delItem: function (v) { v = v.split(','); S.rows[v[0]].items.splice(v[1], 1); S.req = uid(); render(); },
-  import: function () { var l = S.rows.filter(function (r) { return r.use; }).map(function (r) { return { name: r.name, date: r.date, time: r.time, note: r.note, items: r.items }; }); act(call('adminImport', [S.token, S.req, l], 2).then(function (n) { S.rows = null; S.raw = ''; S.tab = 'pick'; toast('加入 ' + n + ' 筆'); return refresh(); }), function () { scrollTo(0, 0); }); },
-  new: function () { S.edit = { name: '', price: '', unit: '', desc: '', limit: '', deadline: '', photoId: '' }; render(); scrollTo(0, 0); },
-  edit: function (v) { S.edit = Object.assign({}, find(v)); render(); scrollTo(0, 0); },
-  again: function (v) { S.edit = Object.assign({}, find(v), { id: '', deadline: '', on: true }); render(); scrollTo(0, 0); },
-  closeP: function () { S.edit = null; S.err = ''; render(); },
+  import: function () { var l = S.rows.filter(function (r) { return r.use; }).map(function (r) { return { name: r.name, date: r.date, time: r.time, note: r.note, items: r.items }; }); act(call('adminImport', [S.token, S.req, l], 2).then(function (n) { clearShots(); S.raw = ''; return refresh().then(function () { return n; }); }), function (n) { S.tab = 'pick'; S.day = 'W'; toast('加入 ' + n + ' 筆'); scrollTo(0, 0); }); },
+  new: function () { S.edit = { id: '', title: '', desc: '', mode: '單件', setSize: 2, setPrice: '', deadline: '', photos: [], items: [newItem('A')] }; top_(); },
+  edit: function (v) { S.edit = editable(byId(S.data.posts, v)); top_(); }, again: function (v) { S.edit = editable(byId(S.data.posts, v), true); top_(); },
+  closeP: function () { S.edit = null; S.err = ''; render(); }, mode: function (v) { S.edit.mode = v; if (!S.edit.setSize) S.edit.setSize = 2; render(); },
+  addKind: function () { var l = S.edit.items, used = l.map(function (i) { return i.code; }), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function (x) { return used.indexOf(x) < 0; }); if (!l[0].code) l[0].code = c.shift(); if (c.length) l.push(Object.assign(newItem(c[0]), { price: l[l.length - 1].price, unit: l[l.length - 1].unit })); render(); },
+  delKind: function (v) { S.edit.items.splice(v, 1); render(); }, delPic: function (v) { S.edit.photos.splice(v, 1); render(); },
+  copyAi: function () { var e = S.edit; if (!e.title.trim() || (e.mode === '成組' ? e.setPrice === '' : e.items.some(function (i) { return i.price === ''; }))) { S.err = '先填標題和價格，指令才會完整。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; } S.err = ''; render(); copy(aiText(e)); },
   saveP: function () {
     var e = S.edit, isNew = !e.id;
-    act(call('adminSaveProduct', [S.token, { id: e.id, name: e.name, price: e.price, unit: e.unit, desc: e.desc, limit: e.limit, deadline: e.deadline, photoId: e.photoId, photo: e.photo || '' }]).then(function (id) {
-      return refresh().then(function () { var p = find(id); if (e.big) ORIG[p.photoId] = e.big; if (e.photo) PH[p.photoId] = e.photo; S.edit = null; if (isNew) S.pub = p; });
-    }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
+    act(call('adminSavePost', [S.token, e]).then(function (id) { return refresh().then(function () { S.edit = null; if (isNew) S.pub = byId(S.data.posts, id); }); }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
   },
   off: function (v) { act(call('adminSetOn', [S.token, v, false], 2).then(refresh), function () { toast('已下架'); }); },
-  pub: function (v) { S.pub = find(v); render(); scrollTo(0, 0); }, closePub: function () { S.pub = null; render(); }, copyPost: function () { copy(postText(S.pub)); },
+  pub: function (v) { S.pub = byId(S.data.posts, v); top_(); }, closePub: function () { S.pub = null; render(); }, copyPost: function () { copy(postText(S.pub)); },
+  notice: function (v) { S.note = { id: v, no: {}, text: '' }; top_(); }, closeN: function () { S.note = null; top_(); }, copyMsg: function () { copy(S.note.text); }, copyAgain: function (v) { copy(v); },
+  arrive: function () {
+    var n = S.note, p = byId(S.data.posts, n.id), l = live().filter(function (o) { return o.post === n.id && o.status === '已登記' && !n.no[o.code]; });
+    setStatus(l.map(function (o) { return o.code; }), '已到貨', function () { n.text = '【' + p.title + '】到貨了\n' + tags(l).join(' ') + '\n可以來拿囉！' + (S.data.settings.place ? '\n📍 ' + S.data.settings.place : ''); scrollTo(0, 0); });
+  },
   addDate: function () { var v = $('#nd').value; if (v && v >= S.data.today && S.set.dates.indexOf(v) < 0) { S.set.dates.push(v); S.set.dates.sort(); render(); } },
   addSlot: function () { var v = $('#nt').value.trim().replace(/,/g, '、'); if (v && S.set.slots.indexOf(v) < 0) { S.set.slots.push(v); render(); } },
   delSet: function (v) { v = v.split(','); S.set[v[0]].splice(v[1], 1); render(); },
-  saveSet: function () { A.addDateQuiet(); act(call('adminSaveSettings', [S.token, S.set], 2).then(refresh), function () { S.set = null; toast('已儲存'); }); },
   // 選了日期或打了時間卻忘記按「加入」時，儲存時一併帶入
-  addDateQuiet: function () { var t = $('#nt').value; A.addDate(); var n = $('#nt'); if (n && t) n.value = t; A.addSlot(); }
+  saveSet: function () { var t = $('#nt').value; A.addDate(); $('#nt').value = t; A.addSlot(); act(call('adminSaveSettings', [S.token, S.set], 2).then(refresh), function () { S.set = null; toast('已儲存'); }); }
 };
 document.addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v); });
+document.addEventListener('scroll', function () { clearTimeout(photos.t); photos.t = setTimeout(photos, 120); }, { passive: true, capture: true });
 document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'pw' && !S.busy) A.login(); });
 document.addEventListener('input', function (e) {
   var t = e.target, d = t.dataset;
-  if (d.f === 'find') { S.find = t.value; filter(); }
+  if (d.f === 'find') { S.find = t.value; $('#list').innerHTML = vList(); }
   else if (d.f === 'raw') S.raw = t.value;
   else if (d.f) { S.form[d.f] = t.value; S.req = null; }
-  else if (d.e) S.edit[d.e] = t.value;
+  else if (d.e) { S.edit[d.e] = t.value; if ($('#risk')) $('#risk').textContent = risk(S.edit); }
+  else if (d.i != null && S.edit) S.edit.items[d.i][d.k] = d.k === 'code' ? t.value.toUpperCase() : t.value;
   else if (d.s) S.set[d.s] = t.value;
-  else if (d.r != null) { var r = S.rows[d.r]; if (d.j != null) r.items[d.j][d.k] = d.k === 'qty' ? Number(t.value) : t.value; else r[d.k] = t.value; S.req = uid(); }
+  else if (d.r != null) { var r = S.rows[d.r]; if (d.j != null) { r.items[d.j][d.k] = d.k === 'qty' ? Number(t.value) : t.value; } else r[d.k] = t.value; S.req = uid(); }
 });
 document.addEventListener('change', function (e) {
-  if (e.target.dataset.r != null) return render();
-  if (e.target.id !== 'file' || !e.target.files[0]) return;
+  var t = e.target, d = t.dataset;
+  if (d.r != null) return render();
+  if (d.n) { S.note.no[d.n] = !t.checked; return render(); }
+  if (d.od) { var v = t.value; act(call('adminSetDate', [S.token, d.od, v], 2), function () { S.data.orders.forEach(function (o) { if (o.code === d.od) o.date = v; }); toast(v ? '改成 ' + day(v) : '日期拿掉了'); }); return; }
+  if (t.id === 'shots') return pickShots(t.files);
+  if (t.id !== 'file' || !t.files.length) return;
   var ed = S.edit; S.err = '';
-  shrink(e.target.files[0]).then(function (r) { ed.photo = r.small; ed.big = r.big; render(); }, function (x) { S.err = x.message; render(); });
+  [].slice.call(t.files, 0, 4 - ed.photos.length).reduce(function (p, f) { return p.then(function () { return shrink(f).then(function (x) { ed.photos.push({ data: x }); }); }); }, Promise.resolve()).then(render, function (x) { S.err = x.message; render(); });
 });
-function filter() { document.querySelectorAll('[data-name]').forEach(function (c) { c.hidden = S.find.trim() && c.dataset.name.indexOf(S.find.trim()) < 0; }); }
+document.addEventListener('paste', function (e) { // 電腦上可以直接 Ctrl+V 貼截圖
+  var fs = e.clipboardData && e.clipboardData.files;
+  if (S.view === 'admin' && S.data && S.tab === 'paste' && !S.rows && !S.busy && fs && fs.length) { e.preventDefault(); pickShots(fs); }
+});
 function render() {
-  var f = document.activeElement, id = f && f.id, open = [].map.call(document.querySelectorAll('details'), function (d) { return d.open; });
+  var f = document.activeElement, id = f && f.id, at = {}, left = [].map.call(document.querySelectorAll('.pics'), function (d) { return d.scrollLeft; });
+  document.querySelectorAll('.shot').forEach(function (d) { at[d.dataset.i] = d.scrollTop; });
   $('#app').innerHTML = S.view === 'admin' ? vAdmin() : S.view === 'done' ? vDone() : vShop();
-  document.querySelectorAll('details').forEach(function (d, i) { d.open = !!open[i]; });
   if (id && id !== 'app' && $('#' + id)) $('#' + id).focus({ preventScroll: true });
-  photos(); filter(); if (S.pub) poster();
+  photos();
+  document.querySelectorAll('.shot').forEach(function (d) { d.scrollTop = at[d.dataset.i] || 0; });
+  document.querySelectorAll('.pics').forEach(function (d, i) { d.scrollLeft = left[i] || 0; });
 }
 S.form.name = load('name', '');
 render(); if (PAGE !== 'admin') loadShop();

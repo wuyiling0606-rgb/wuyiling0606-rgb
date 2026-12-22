@@ -31,6 +31,13 @@
   g.Utilities = { DigestAlgorithm: {}, Charset: {}, computeDigest: function (a, s) { return s; }, base64Encode: function (s) { return 'h' + s; },
     getUuid: function () { return 'xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx'.replace(/x/g, function () { return (Math.random() * 16 | 0).toString(16); }); },
     formatDate: function (d, z, f) { var s = new Date(+d + 8 * 36e5).toISOString(); return f.length < 11 ? s.slice(0, 10) : s.slice(0, 10) + (f.indexOf('T') > 0 ? 'T' : ' ') + s.slice(11, 16); } };
+  g.Utilities.sleep = function () {};
+  g.Utilities.base64Decode = function (s) { return s; };
+  g.Utilities.newBlob = function (d, t, n) { return { d: d }; };
+  // 假的讀圖：依序吐出 __ocr 裡的文字；__docs 用來確認暫存檔都有刪掉
+  g.__ocr = []; g.__docs = {}; g.__ocrFail = 0;
+  g.Drive = { Files: { create: function () { if (g.__ocrFail-- > 0) throw new Error('User rate limit exceeded for OCR'); var id = 'd' + Math.random(); g.__docs[id] = g.__ocr.length ? g.__ocr.shift() : ''; return { id: id }; }, remove: function (id) { delete g.__docs[id]; } } };
+  g.DocumentApp = { openById: function (id) { return { getBody: function () { return { getText: function () { return g.__docs[id]; } }; } }; } };
   function runner(ok, no) {
     return new Proxy({}, { get: function (_, k) {
       if (k === 'withSuccessHandler') return function (f) { return runner(f, no); };
