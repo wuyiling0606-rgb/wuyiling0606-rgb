@@ -72,24 +72,20 @@ const arrive = part('到貨通知與取貨', async ({ p, ev, see, click, tab, sh
 const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
   await login();
   // 填到一半被重新載入，草稿要還在
-  await tab('貼文'); await click('新貼文'); await p.fill('#etitle', '草稿測試'); await p.locator('details:has(#efacts)').evaluate(d => { d.open = true; }); await p.fill('#efacts', '重 1kg'); await p.reload(); await login(); await click('新貼文'); await see('接著上次');
-  assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#efacts')], ['草稿測試', '重 1kg']); await click('不存'); await click('新貼文'); assert.equal(await p.inputValue('#etitle'), '');
-  await click('複製 AI 指令'); await see('先在上面填價格');
-  await p.locator('#edesc').focus(); await ev(() => { const t = document.querySelector('#edesc'); t.value = '抹茶粉 40g\n泡起來很香。\n請店家確認：\n產地看不清楚'; t.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); }); await see('AI 不確定');
-  assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['抹茶粉 40g', '泡起來很香。']); await click('不存'); await click('新貼文');
-  await click('廠商有給文案'); await p.getByLabel('價格', { exact: true }).fill('340'); await click('複製 AI 指令'); await see('先把廠商文案貼進來'); await p.fill('#evendor', '寧夏枸杞\n顆粒大，護眼明目。'); await click('不用改，直接用'); await see('可能被認定');
-  assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['寧夏枸杞', '顆粒大，護眼明目。']); await shot('15-vendor'); await click('不存'); await click('新貼文');
-  await p.fill('#etitle', '測試組合'); await p.fill('#edesc', '護眼明目，好吃，台灣唯一'); await see('可能被認定'); await see('要有資料證明'); await p.locator('details:has(#efacts)').evaluate(d => { d.open = true; }); await p.fill('#efacts', '重 300g');
-  await p.getByLabel('價格', { exact: true }).fill('60'); await click('加一個款式'); await p.locator('[data-k=name]').nth(0).fill('原味'); await p.locator('[data-k=name]').nth(1).fill('抹茶');
+  const paste = t => ev(t => { const x = document.querySelector('#edesc'); x.value = t; x.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); }, t);
+  await tab('貼文'); await click('新貼文'); await p.fill('#etitle', '草稿測試'); await p.fill('#edesc', '寫到一半'); await p.reload(); await login(); await click('新貼文'); await see('接著上次');
+  assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['草稿測試', '寫到一半']); await click('不存'); await click('新貼文'); assert.equal(await p.inputValue('#etitle'), '');
+  // 店長貼上自己的文案：清掉 AI 的符號和開場白，第一行帶入標題，內容不動
+  await click('複製做圖指令'); await see('先填價格'); await p.getByLabel('價格', { exact: true }).fill('60'); await click('複製做圖指令'); await see('先貼上文案');
+  await paste('沒問題！以下是團購文案：\n\n**🌿 雙色饅頭 🌿**\n\n護眼明目，好吃，台灣唯一\n\n---\n\n* 成分：麵粉、抹茶\n* 冷凍保存');
+  assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['雙色饅頭', '🌿 雙色饅頭 🌿\n\n護眼明目，好吃，台灣唯一\n\n・成分：麵粉、抹茶\n・冷凍保存']); await see('可能被認定'); await see('要有資料證明');
+  const take = (t, title) => ev(([t, title]) => { const e = { title, desc: t }; takeCopy(e); return [e.title, e.desc, dropTitle(e)]; }, [t, title]);
+  assert.deepEqual(await take('冬天想喝熱的？\n這包很香。', ''), ['冬天想喝熱的？', '冬天想喝熱的？\n這包很香。', '這包很香。']); // 改了標題，第一行不能跟著不見
+  assert.deepEqual(await take('冬天想喝熱的？\n這包很香。', '黑糖薑茶'), ['黑糖薑茶', '冬天想喝熱的？\n這包很香。', '冬天想喝熱的？\n這包很香。']);
+  assert.deepEqual(await take('只有一行', ''), ['', '只有一行', '只有一行']); assert.deepEqual((await take('這是我最推的一款\n很好用', ''))[1], '這是我最推的一款\n很好用');
+  await p.fill('#etitle', '測試組合'); await click('加一個款式'); await p.locator('[data-k=name]').nth(0).fill('原味'); await p.locator('[data-k=name]').nth(1).fill('抹茶');
   await p.setInputFiles('#file', [1, 2].map(i => ({ name: i + '.png', mimeType: 'image/png', buffer: png }))); await p.getByAltText('圖 2').waitFor(); await shot('6-edit');
-  const ai = await ev(() => [aiText(S.edit), aiText(Object.assign({}, S.edit, { desc: '' }))]);
-  assert.match(ai[0], /做一張商品海報[\s\S]*A 原味 \$60／個\nB 抹茶 \$60／個\n補充：\n重 300g\n文案：\n護眼/); assert(!ai[0].includes('【文案】')); assert.match(ai[1], /做兩樣東西[\s\S]*【文案】[\s\S]*請店家確認[\s\S]*【海報】/);
-  const take = (t, title) => ev(([t, title]) => { const e = { title, desc: t, ask: '' }; takeCopy(e); return [e.title, e.desc, e.ask]; }, [t, title]);
-  assert.deepEqual(await take('**🌿 公館紅棗乾**\n\n日曬的，很甜。\n600g 一包。\n\n**請店家確認：**\n- 有效日期看不清楚', ''), ['公館紅棗乾', '日曬的，很甜。\n600g 一包。', '- 有效日期看不清楚']);
-  assert.deepEqual(await take('【文案】\n公館紅棗乾\n很甜。\n請店家確認：無', '紅棗特賣'), ['紅棗特賣', '公館紅棗乾\n很甜。', '']);
-  assert.deepEqual(await take('只有一行', ''), ['', '只有一行', '']);
-  // 廠商有給文案：AI 照著整理，或不改直接用
-  const mine2 = await ev(() => aiText(Object.assign({}, S.edit, { desc: '', src: '廠商', vendor: '寧夏枸杞，護眼明目。' }))); assert.match(mine2, /【廠商給的文案】\n寧夏枸杞，護眼明目。[\s\S]*照廠商文案整理[\s\S]*包裝或廠商文案上有寫/); assert(!ai[1].includes('廠商'));
+  assert.match(await ev(() => aiText(S.edit)), /品名：測試組合[\s\S]*A 原味 \$60／個\nB 抹茶 \$60／個\n文案：\n🌿 雙色饅頭/);
   await click('上架，產生'); await see('發到 LINE'); await shot('7-publish'); assert.match(await p.innerText('#post'), /A 原味 💰\$60／個[\s\S]*https:[\s\S]*在下面留言：A\+1、B\+1/); await click('完成');
   const kept = await ev(() => { const x = posts_().find(q => q.title === '測試組合'), r = getPhotos(x.photos).data; return x.photos.map(i => r[i].length); }); assert(kept.length === 2 && kept.every(n => n > 1e5 && n <= 4e5));
   await p.locator('.card', { hasText: '測試組合' }).locator('[data-a=edit]').click(); await click('✕'); await click('儲存'); await see('已儲存');

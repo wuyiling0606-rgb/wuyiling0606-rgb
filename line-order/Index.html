@@ -605,7 +605,7 @@ function vEdit() {
   var e = S.edit, set = e.mode === '成組', many = e.items.length > 1;
   var f = function (k, l, extra) { return '<label for="e' + k + '">' + l + '</label><input id="e' + k + '" data-e="' + k + '" value="' + h(e[k]) + '" ' + (extra || '') + '>'; };
   var g = function (i, k, ph, extra) { return '<input data-i="' + i + '" data-k="' + k + '" aria-label="' + (many ? e.items[i].code + ' ' : '') + ph + '" placeholder="' + ph + '" value="' + h(e.items[i][k]) + '" ' + (extra || '') + '>'; }, n = 'type="number" inputmode="numeric" min="0"';
-  return '<h1>' + (e.id ? '修改貼文' : '新貼文') + '</h1><h2>1. 拍照、填價格</h2><p class="mute">先用手機拍好產品：一張正面，一張把標籤拍清楚。</p>' +
+  return '<h1>' + (e.id ? '修改貼文' : '新貼文') + '</h1><h2>1. 怎麼賣、多少錢</h2>' +
     '<label>預購還是現貨</label>' + chips(['預購', '現貨'], e.supply, 'supply', function (v) { return v === '預購' ? '預購，到貨再通知' : '現貨，可以選日期'; }) +
     '<label>怎麼賣</label>' + chips(['單件', '成組'], e.mode, 'mode', function (v) { return v === '單件' ? '一個一個賣' : '幾個一組，可混搭'; }) +
     (set ? '<div class="wrap" style="flex-wrap:nowrap"><div style="flex:1">' + f('setSize', '幾個一組', n) + '</div><div style="flex:1">' + f('setPrice', '一組多少錢', n) + '</div></div>' : '') +
@@ -614,42 +614,39 @@ function vEdit() {
         (set ? '' : '<div class="wrap" style="flex-wrap:nowrap;margin-top:8px">' + g(i, 'price', '價格', n) + g(i, 'unit', '單位（個）', 'maxlength="6"') + '</div>') +
         '<details' + (it.limit !== '' || it.bulkQty !== '' ? ' open' : '') + '><summary>' + (set ? '限量' : '多件優惠、限量') + '</summary>' + (set ? '' : '<div class="wrap" style="flex-wrap:nowrap">' + g(i, 'bulkQty', '買幾件', n) + g(i, 'bulkPrice', '共多少錢', n) + '</div>') + '<p>' + g(i, 'limit', '限量幾件，不限留空', n) + '</p></details></div>';
     }).join('') + '<button data-a="addKind">＋ 加一個款式</button>' +
-    '<h2>2. 請 AI 寫文案、做海報</h2><label>文案從哪裡來</label>' + chips(['照片', '廠商'], e.src, 'src', function (v) { return v === '照片' ? '看照片寫' : '廠商有給文案'; }) +
-    (e.src === '廠商' ? '<label for="evendor">廠商文案</label><textarea id="evendor" data-e="vendor" rows="5" maxlength="3000" placeholder="把廠商給的文案整段貼進來">' + h(e.vendor) + '</textarea>' : '') +
-    '<p><button class="go wide" data-a="copyAi">複製 AI 指令</button></p><p class="mute">打開你平常用的 AI，貼上指令，附上剛拍的照片。' + (e.src === '廠商' ? 'AI 會照廠商文案整理，拿掉療效字，並和照片上的標籤核對。' : 'AI 會看照片寫出品名、重量、成分。') + '</p>' +
-    (e.src === '廠商' ? '<p><button data-a="asIs">不用改，直接用廠商文案</button></p>' : '') +
-    '<details' + (e.facts ? ' open' : '') + '><summary>照片上看不出來的，可以補充</summary><textarea id="efacts" data-e="facts" rows="3" maxlength="1000" aria-label="補充給 AI 的資料" placeholder="例如 開封後要冷藏、很甜不用加糖">' + h(e.facts) + '</textarea></details>' +
-    '<h2>3. 貼上文案、選海報</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="6" maxlength="2000" placeholder="把 AI 寫的文案整段貼進來">' + h(e.desc) + '</textarea>' + (e.ask ? '<div class="note pre"><b>AI 不確定，請你看一下：</b>\n' + h(e.ask) + '</div>' : '') + '<p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
-    f('title', '標題 <small>貼上文案會自動帶入，可以改</small>', 'maxlength="60"') +
+    '<h2>2. 貼上文案</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="把寫好的文案整段貼進來">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
+    f('title', '標題 <small>會先帶入文案第一行，可以改</small>', 'maxlength="60"') +
+    '<h2>3. 放海報</h2>' +
     '<label>圖片 <small>最多 4 張，原圖上架不裁切</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
     (e.photos.length < 4 ? '<div class="file alt">選圖或拍照<input id="file" type="file" accept="image/*" multiple aria-label="選圖或拍照"></div>' : '') +
-    f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
+    '<p class="mute">還沒做海報？複製指令，連同產品照片貼給你平常用的 AI。</p><button data-a="copyAi">複製做圖指令</button>' +
+    '<h2>4. 上架</h2>' + f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
     '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架，產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不存，回上一頁</button>';
 }
 function kindLines(p, icon) {
   var many = p.items.length > 1, l = p.items.map(function (it) { return (many ? [it.code, it.name].filter(String).join(' ') : it.name) + (p.mode === '成組' ? '' : ' ' + icon + unitPrice(it)) + (it.limit !== '' ? '（限量 ' + it.limit + '）' : ''); }).map(function (x) { return x.trim(); }).filter(String);
   return p.mode === '成組' ? l.concat(icon + money(p.setPrice) + '（' + p.setSize + ' 個一組，可混搭）') : l;
 }
-// 店家只有照片和價格：品名、重量、成分請 AI 看標籤。已有文案時只做海報
+// 文案由店家自己寫好，這裡只產生做海報的指令
 function aiText(e) {
   var p = { mode: e.mode, setSize: e.setSize, setPrice: e.setPrice, items: e.items.map(function (i) { return Object.assign({}, i, { unit: String(i.unit).trim() || '個' }); }) };
-  var facts = String(e.facts || '').trim(), desc = e.desc.trim(), title = e.title.trim(), both = !desc, vendor = both && e.src === '廠商' ? String(e.vendor || '').trim() : '';
-  return [both ? '請看我附上的產品照片，幫我做兩樣東西：LINE 群組團購的文案，和一張商品海報。如果一次只能做一樣，先給我文案，我回「做圖」再做海報。' : '請用我附上的產品照片和下面的文案，做一張商品海報，要發在 LINE 群組給客人看。', '',
-    '【我知道的】', '店名：' + S.data.settings.shop, title ? '品名：' + title : null, '供貨：' + e.supply, '售價：\n' + kindLines(p, '').join('\n'), facts ? '補充：\n' + facts : null, desc ? '文案：\n' + desc : null, vendor ? '\n【廠商給的文案】\n' + vendor : null, '',
-    '【一定要遵守】', vendor ? '・照廠商文案整理，不要加上裡面沒有的事。重量、成分、產地、保存方式要和照片上的標籤核對，不一樣的列進「請店家確認」' : both ? '・品名、重量、成分、產地、保存方式，請看照片裡的包裝和標籤' : null, '・看不清楚或照片沒有的，不要猜，也不要自己編產地、得獎、認證或數字', '・不要寫功效，例如顧眼睛、增強免疫力、補血、補腎、抗老、消除疲勞。就算包裝' + (vendor ? '或廠商文案' : '') + '上有寫，也不要照抄', '・不要批評別家的產品', '']
-    .concat(both ? ['【文案】', '・第一行只寫品名，不要加別的字', '・第二行開始寫 150 到 250 字，繁體中文，像店家在跟熟客聊天', '・寫好在哪裡、口感或特色、怎麼吃或怎麼用、重量和保存方式', '・純文字，可以用幾個表情符號，不要用 ** 或 # 這類符號', '・不要寫價格、取貨和登記方式，我會另外加上', '・文案寫完後，另起一行寫「請店家確認：」，列出你看不清楚或不確定的地方；都確定就寫「無」', ''] : [],
-    ['【海報】', '・直式 4:5，海報上只放店名、品名、售價、「' + e.supply + '」，和文案裡最重要的 2～3 個重點', '・品名最大，放左上；售價放右下，一眼就看得到', e.items.length > 1 ? '・每個款式都要標上英文代號' : null, '・米白暖色底、木桌、自然光，用和產品原料有關的東西點綴', '・字要大，手機上看得清楚，畫面不要塞滿', '・不要改變產品的外觀、份量和包裝；包裝標籤上的字要和照片一樣，做不到就讓標籤不要入鏡'])
+  return ['請用我附上的產品照片，做一張商品海報，要發在 LINE 群組給客人看。', '',
+    '【資料】', '店名：' + S.data.settings.shop, '品名：' + e.title.trim(), '供貨：' + e.supply, '售價：\n' + kindLines(p, '').join('\n'), '文案：\n' + dropTitle(e), '',
+    '【做法】', '・直式 4:5，只放店名、品名、售價、「' + e.supply + '」，和文案裡最重要的 2～3 個重點', '・字越少越好，字要大、要清楚，不能有亂碼或錯字', '・品名最大，放左上；售價放右下，一眼就看得到', e.items.length > 1 ? '・每個款式都要標上英文代號' : null, '・背景要配合產品：食品用米白暖色、木桌、自然光；生活用品和寵物用品用乾淨明亮的居家場景', '・不要改變產品的外觀、份量和包裝；包裝標籤上的字要和照片一樣，做不到就讓標籤不要入鏡', '',
+    '【不要放】', '・上面沒有的產地、得獎、認證或數字', '・功效，例如顧眼睛、增強免疫力、補血、抗老。就算文案有寫也不要放']
     .filter(function (x) { return x !== null; }).join('\n');
 }
-// 貼上 AI 的回覆：第一行當標題，「請店家確認」拆出來提醒，其餘才是文案
+function plain(x) { return x.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[^\u3400-\u9fffA-Za-z0-9)）!！?？]+$/g, '').replace(/^(?:品名|標題)\s*[:：]\s*/, ''); }
+// 從 AI 複製來的文案常帶 **、# 和開場白，清掉；內容一個字都不改。第一行先當標題
 function takeCopy(e) {
-  var t = e.desc.replace(/\r/g, ''), m = t.match(/\n[^\n]{0,6}請店家確認[^\n:：]{0,4}[:：]?/), clean = function (x) { return x.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[^\u3400-\u9fffA-Za-z0-9)）!！]+$/g, '').replace(/^(?:品名|標題)\s*[:：]\s*/, ''); };
-  if (m) { e.ask = t.slice(m.index + m[0].length).split(/\n[^\n]{0,4}海報/)[0].replace(/\*\*/g, '').trim(); if (/^[^\u3400-\u9fff]*無[。.]?$/.test(e.ask)) e.ask = ''; t = t.slice(0, m.index); }
-  t = t.replace(/\*\*|^#+\s*/gm, '').replace(/^\s*[【\[]?文案[】\]]?\s*[:：]?\s*\n/, '').trim();
-  var k = t.indexOf('\n'), first = clean(k > 0 ? t.slice(0, k) : '');
-  if (first && first.length <= 40 && (!e.title.trim() || who(first) === who(e.title))) { e.title = e.title.trim() || first; t = t.slice(k).trim(); }
+  var t = e.desc.replace(/\r/g, '').replace(/\*\*/g, '').replace(/^[ \t]*#+[ \t]*/gm, '').replace(/^[ \t]*[*-][ \t]+/gm, '・').replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, '').trim();
+  t = t.replace(/^(?:好的|沒問題|當然|以下是|這是)[^\n]*(?:文案|版本)[^\n]*[:：!！。]\s*\n/, '').replace(/\n{3,}/g, '\n\n').trim();
+  var first = plain(t.split('\n')[0]);
+  if (!e.title.trim() && t.indexOf('\n') > 0 && first.length <= 40) e.title = first;
   e.desc = t;
 }
+// 標題和文案第一行一樣時，只留標題，貼文才不會重複
+function dropTitle(e) { var t = e.desc.trim(), k = t.indexOf('\n'); return k > 0 && plain(t.slice(0, k)) === e.title.trim() ? t.slice(k).trim() : t; }
 function postText(p) {
   var s = S.data.settings, stock = p.supply === '現貨', ds = stock ? pickDays() : [], u = s.url || S.data.url, many = p.items.length > 1, eg = many ? (p.mode === '成組' && p.setSize !== 2 ? p.items[0].code + '+' + p.setSize : p.items[0].code + '+1、' + p.items[1].code + '+1') : '+' + (p.mode === '成組' ? p.setSize : 1);
   return ['【' + p.supply + '】' + p.title, p.desc || null, ''].concat(kindLines(p, '💰'), ['', p.deadline ? '⏰ ' + when(p.deadline) + ' 收單' : null, ds.length ? '📅 取貨：' + ds.map(day).join('、') : null, stock ? null : '📦 到貨後在群組通知，沒辦法指定日期', s.ship ? '🚚 可宅配，' + shipText(s) : null, s.place ? '📍 ' + s.place : null, '',
@@ -701,7 +698,7 @@ function vSet() {
 function saveShip(method) { var x = S.ship; act(call('adminSetShip', [S.token, x.code, { method: method, to: x.to, phone: x.phone, addr: x.addr }], 2), function () { S.data.orders.forEach(function (o) { if (o.code === x.code) { o.method = method; ['to', 'phone', 'addr'].forEach(function (k) { o[k] = method === '宅配' ? x[k].trim() : ''; }); S.just[o.code] = o.status; } }); S.ship = null; toast('已儲存'); }); }
 function refresh() { return call('adminData', [S.token], 2).then(function (d) { S.data = d; }); }
 function setStatus(codes, to, then) { act(call('adminSetStatus', [S.token, codes, to], 2), function () { S.data.orders.forEach(function (o) { if (codes.indexOf(o.code) >= 0) o.status = to; }); if (then) then(); }); }
-function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; }); e.facts = e.ask = e.vendor = ''; e.src = '照片'; if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
+function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; });  if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
 
 // 切去 AI App 再回來，瀏覽器可能已重新載入，所以新貼文隨時留草稿（圖片太大不存）
 function draft() { if (S.edit && !S.edit.id) save('draft', Object.assign({}, S.edit, { photos: [] })); }
@@ -742,17 +739,18 @@ var A = {
   addItem: function (v) { S.rows[v].items.push({ id: '', qty: 1 }); S.req = uid(); render(); },
   delItem: function (v) { v = v.split(','); S.rows[v[0]].items.splice(v[1], 1); S.req = uid(); render(); },
   import: function () { var now = stockRow(S.rows.filter(function (r) { return r.use; })[0]), l = S.rows.filter(function (r) { return r.use; }).map(function (r) { return { name: r.name, method: r.method, date: r.date, time: r.time, note: r.note, items: r.items }; }); act(call('adminImport', [S.token, S.req, l], 2).then(function (n) { clearShots(); S.raw = ''; return refresh().then(function () { return n; }); }), function (n) { S.tab = 'pick'; S.day = now ? 'H' : 'W'; toast('加入 ' + n + ' 筆'); scrollTo(0, 0); }); },
-  new: function () { var d = load('draft', null); S.edit = d && d.items ? d : { id: '', title: '', desc: '', facts: '', ask: '', src: '照片', vendor: '', supply: '預購', mode: '單件', setSize: 2, setPrice: '', deadline: '', photos: [], items: [newItem('A')] }; if (d && d.items) toast('接著上次沒寫完的'); top_(); },
+  new: function () { var d = load('draft', null); S.edit = d && d.items ? d : { id: '', title: '', desc: '',  supply: '預購', mode: '單件', setSize: 2, setPrice: '', deadline: '', photos: [], items: [newItem('A')] }; if (d && d.items) toast('接著上次沒寫完的'); top_(); },
   edit: function (v) { S.edit = editable(byId(S.data.posts, v)); top_(); }, again: function (v) { S.edit = editable(byId(S.data.posts, v), true); top_(); },
   closeP: function () { if (!S.edit.id) noDraft(); S.edit = null; S.err = ''; render(); }, supply: function (v) { S.edit.supply = v; render(); }, mode: function (v) { S.edit.mode = v; if (!S.edit.setSize) S.edit.setSize = 2; render(); },
   addKind: function () { var l = S.edit.items, used = l.map(function (i) { return i.code; }), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function (x) { return used.indexOf(x) < 0; }); if (!l[0].code) l[0].code = c.shift(); if (c.length) l.push(Object.assign(newItem(c[0]), { price: l[l.length - 1].price, unit: l[l.length - 1].unit })); render(); },
   delKind: function (v) { S.edit.items.splice(v, 1); render(); }, delPic: function (v) { S.edit.photos.splice(v, 1); render(); },
-  src: function (v) { S.edit.src = v; S.err = ''; render(); },
-  asIs: function () { var e = S.edit; if (!e.vendor.trim()) { S.err = '先把廠商文案貼進來。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; } S.err = ''; e.desc = e.vendor; takeCopy(e); render(); $('#edesc').scrollIntoView({ block: 'center' }); toast('已放到下面的文案'); },
-  copyAi: function () { var e = S.edit; if (e.mode === '成組' ? e.setPrice === '' : e.items.some(function (i) { return i.price === ''; })) { S.err = '先在上面填價格，海報才放得上去。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; } if (e.src === '廠商' && !e.vendor.trim() && !e.desc.trim()) { S.err = '先把廠商文案貼進來，或改選「看照片寫」。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; } S.err = ''; render(); copy(aiText(e)); },
+  copyAi: function () {
+    var e = S.edit, no = (e.mode === '成組' ? e.setPrice === '' : e.items.some(function (i) { return i.price === ''; })) ? '先填價格，海報才放得上去。' : !e.title.trim() ? '先貼上文案和標題，海報才有內容可以放。' : '';
+    S.err = no; render(); if (no) $('.err').scrollIntoView({ block: 'center' }); else copy(aiText(e));
+  },
   saveP: function () {
     var e = S.edit, isNew = !e.id;
-    act(call('adminSavePost', [S.token, e]).then(function (id) { return refresh().then(function () { S.edit = null; if (isNew) { noDraft(); S.pub = byId(S.data.posts, id); } }); }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
+    act(call('adminSavePost', [S.token, Object.assign({}, e, { desc: dropTitle(e) })]).then(function (id) { return refresh().then(function () { S.edit = null; if (isNew) { noDraft(); S.pub = byId(S.data.posts, id); } }); }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
   },
   off: function (v) { act(call('adminSetOn', [S.token, v, false], 2).then(refresh), function () { toast('已下架'); }); },
   pub: function (v) { S.pub = byId(S.data.posts, v); top_(); }, closePub: function () { S.pub = null; render(); }, copyPost: function () { copy(postText(S.pub)); },
