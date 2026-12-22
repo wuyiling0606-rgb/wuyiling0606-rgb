@@ -12,4 +12,19 @@
     talk.forEach(function (k) { x.fillStyle = '#cfe3dc'; x.beginPath(); x.arc(58, y + 20, 40, 0, 7); x.fill(); x.fillStyle = '#555'; x.font = 'bold 22px sans-serif'; x.fillText(k[0], 118, y); x.fillStyle = '#f3f3f3'; x.beginPath(); x.roundRect(122, y + 18, 420, k[1].length * 44 + 80, 30); x.fill(); x.fillStyle = '#000'; x.font = '34px sans-serif'; k[1].forEach(function (l, i) { x.fillText(l, 152, y + 72 + i * 44); }); x.fillStyle = '#666'; x.font = '22px sans-serif'; x.fillText(k[2], 152, y + 72 + k[1].length * 44); y += k[1].length * 44 + 150; });
     c.toBlob(function (b) { __ocr = ['留言 4\n回應\n' + talk.map(function (k) { return k[0] + '\n' + k[1].join('\n') + '\n' + k[2]; }).join('\n')]; pickShots([new File([b], 'demo.png', { type: 'image/png' })]); });
   };
+
+  // 沒有產品照片也能看自動海報：有放自己的圖就裁一塊來用，沒有就畫一包
+  var edit = vEdit;
+  vEdit = function () { return (S.edit.id || S.edit.raw ? '' : '<div class="note"><b>試玩</b>：手邊沒有照片，可以先用示範的看海報長怎樣。<p><button data-a="demoPhoto">用示範照片和文案</button></p></div>') + edit(); };
+  A.demoPhoto = function () {
+    var e = S.edit, it = e.items[0], my = (window.POSTERS || [])[0];
+    if (!e.desc.trim()) { e.desc = '日曬紅棗\n直接吃就很甜，煮茶、煲湯都好用。\n・日曬、沒有煙燻\n・600g 夾鏈袋裝\n・開封後請冷藏'; takeCopy(e); }
+    if (it.price === '') Object.assign(it, { price: 170, unit: '包', bulkQty: 2, bulkPrice: 300 });
+    (my ? img(my) : Promise.resolve()).then(function (i) {
+      var c = canvas(900, 1200), x = c.getContext('2d');
+      if (i) { var w = i.naturalWidth, hh = i.naturalHeight, sw = w * .37, sh = sw * 4 / 3; x.drawImage(i, w * .545, hh * .025, sw, sh, 0, 0, 900, 1200); }
+      else { x.fillStyle = '#d9b98c'; x.fillRect(0, 0, 900, 1200); x.fillStyle = '#f3ece2'; x.fillRect(200, 180, 500, 820); for (var n = 0; n < 220; n++) { x.fillStyle = 'hsl(' + (n * 7 % 14) + ',65%,' + (24 + n * 13 % 16) + '%)'; x.beginPath(); x.ellipse(240 + n * 97 % 420, 420 + n * 61 % 540, 38, 26, n, 0, 7); x.fill(); } x.fillStyle = '#a5281f'; x.fillRect(200, 180, 500, 60); x.fillStyle = '#333'; x.font = '700 54px sans-serif'; x.fillText('示範商品', 340, 340); }
+      e.raw = c.toDataURL('image/jpeg', .9); return makePoster(e);
+    }).then(function (d) { e.made = d; render(); $('#made').scrollIntoView({ block: 'center' }); });
+  };
 })();

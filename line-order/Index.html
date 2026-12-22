@@ -616,12 +616,72 @@ function vEdit() {
     }).join('') + '<button data-a="addKind">＋ 加一個款式</button>' +
     '<h2>2. 貼上文案</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="把寫好的文案整段貼進來">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
     f('title', '標題 <small>會先帶入文案第一行，可以改</small>', 'maxlength="60"') +
-    '<h2>3. 放海報</h2>' +
-    '<label>圖片 <small>最多 4 張，原圖上架不裁切</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
+    '<h2>3. 海報</h2>' + chips(['自動', '自己'], e.pic, 'pic', function (v) { return v === '自動' ? '放照片，自動做海報' : '我有做好的海報'; }) +
+    (e.pic === '自動' ? '<div class="file ' + (e.raw ? 'alt' : 'go') + '">' + (e.raw ? '換一張照片' : '選產品照片') + '<input id="prod" type="file" accept="image/*" aria-label="選產品照片"></div>' +
+      (e.raw ? '<img id="made" class="photo" alt="自動做好的海報"' + (e.made ? ' src="' + e.made + '"' : '') + '>' + (many ? '' : '<label for="epoints">海報上的重點 <small>先從文案挑，可以改，每行一個，最多 3 個</small></label><textarea id="epoints" data-e="points" rows="3" maxlength="120">' + h(points(e).join('\n')) + '</textarea>') : '<p class="mute">選好照片，海報就會出現，標題和價格照上面填的放。</p>')
+    : '<label>圖片 <small>最多 4 張，原圖上架不裁切</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
     (e.photos.length < 4 ? '<div class="file alt">選圖或拍照<input id="file" type="file" accept="image/*" multiple aria-label="選圖或拍照"></div>' : '') +
-    '<p class="mute">還沒做海報？複製指令，連同產品照片貼給你平常用的 AI。</p><button data-a="copyAi">複製做圖指令</button>' +
+    '<p class="mute">還沒做海報？複製指令，連同產品照片貼給你平常用的 AI。</p><button data-a="copyAi">複製做圖指令</button>') +
     '<h2>4. 上架</h2>' + f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
     '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架，產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不存，回上一頁</button>';
+}
+// 從文案挑海報重點：先挑條列，再挑短句；有療效、需證明的字跟價格都跳過
+function points(e) {
+  if (e.points != null) return e.points.split('\n').map(function (x) { return x.trim(); }).filter(String).slice(0, 3);
+  var a = [], b = [];
+  dropTitle(e).split('\n').forEach(function (l) {
+    l = l.trim(); var x = plain(l), bul = x && l.indexOf(x) > 0;
+    if (!x || /https?:|[$＄]|\d\s*元|取貨|登記|留言|\+1/.test(x)) return;
+    (bul && x.length <= 16 ? [x] : x.split(/[，。！!；;？?～~]/)).forEach(function (y) { y = plain(y.trim()); if (y.length >= 3 && y.length <= 16 && !found(y, RISK) && !found(y, PROOF)) (bul ? a : b).push(y); });
+  });
+  return a.concat(b).filter(function (x, i, l) { return l.indexOf(x) === i; }).slice(0, 3);
+}
+// 海報在瀏覽器裡排版，不經過 AI：照片不會被改，字也不會亂掉
+function makePoster(e) {
+  if (e.pic !== '自動' || !e.raw) return Promise.resolve('');
+  return img(e.raw).then(function (i) {
+    var W = 1080, H = 1350, P = 830, c = canvas(W, H), x = c.getContext('2d'), iw = i.naturalWidth, ih = i.naturalHeight, F = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
+    var font = function (n, w) { x.font = (w || 800) + ' ' + n + 'px ' + F; }, fit = function (t, max, n, min, w) { do { font(n, w); n -= 2; } while (x.measureText(t).width > max && n >= min); return n + 2; };
+    var box = function (l, t, w, hh, r, fill) { x.fillStyle = fill; x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + hh, r); x.arcTo(l + w, t + hh, l, t + hh, r); x.arcTo(l, t + hh, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); x.fill(); };
+    var cover = function (g, src, sw, sh, w, hh) { var k = Math.max(w / sw, hh / sh); g.drawImage(src, (w - sw * k) / 2, (hh - sh * k) / 2, sw * k, sh * k); };
+    // 主色從照片來，食品、日用品都搭得起來
+    var s1 = canvas(24, 18), g1 = s1.getContext('2d'); cover(g1, i, iw, ih, 24, 18);
+    var px = g1.getImageData(0, 0, 24, 18).data, vx = 0, vy = 0, sum = 0;
+    for (var n = 0; n < px.length; n += 4) { var r = px[n] / 255, g = px[n + 1] / 255, b = px[n + 2] / 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (d < .08) continue; var hue = (mx === r ? (g - b) / d % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * Math.PI / 3; vx += Math.cos(hue) * d * d; vy += Math.sin(hue) * d * d; sum += d * d; }
+    var hu = sum > 2 ? Math.round((Math.atan2(vy, vx) * 180 / Math.PI + 360) % 360) : 160, dark = 'hsl(' + hu + ',60%,22%)', main = 'hsl(' + hu + ',62%,30%)', pale = 'hsl(' + hu + ',45%,95%)';
+    x.fillStyle = pale; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = 'high';
+    // 直式照片最多裁一成、橫式兩成多，其餘用模糊底補滿，產品才不會被切掉
+    var s2 = canvas(180, 138); s2.getContext('2d').drawImage(s1, 0, 0, 180, 138); x.drawImage(s2, 0, 0, W, P); x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(0, 0, W, P);
+    var k = Math.min(Math.max(W / iw, P / ih), Math.min(W / iw, P / ih) * (iw * P < ih * W ? 1.1 : 1.35)), w = Math.min(W, iw * k), hh = Math.min(P, ih * k);
+    if (w < W) { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 40; x.fillStyle = pale; x.fillRect((W - w) / 2, 0, w, P); x.restore(); }
+    x.drawImage(i, (iw - w / k) / 2, (ih - hh / k) / 2, w / k, hh / k, (W - w) / 2, (P - hh) / 2, w, hh); x.fillStyle = pale; x.fillRect(0, P, W, H - P);
+    x.textBaseline = 'middle'; x.textAlign = 'left';
+    var shop = S.data.settings.shop, sn = fit(shop, 560, 36, 24, 700), sw = x.measureText(shop).width; box(40, 40, sw + 48, 68, 34, 'rgba(255,255,255,.92)'); x.fillStyle = dark; font(sn, 700); x.fillText(shop, 64, 76);
+    font(42); var tw = x.measureText(e.supply).width; box(W - 40 - tw - 56, 40, tw + 56, 76, 38, main); x.fillStyle = '#fff'; x.fillText(e.supply, W - 40 - tw - 28, 80);
+    // 標題：一行放得下就一行，不然最多兩行
+    var y = P + 44, t = e.title.trim(), size = fit(t, W - 120, 100, 72), lines = [t]; x.fillStyle = dark;
+    if (x.measureText(t).width > W - 120) { size = 78; do { font(size); lines = ['']; t.split('').forEach(function (ch) { var l = lines[lines.length - 1]; if (x.measureText(l + ch).width > W - 120) lines.push(ch.trim()); else lines[lines.length - 1] = l + ch; }); size -= 4; } while (lines.length > 2 && size > 30); size += 4; }
+    lines.forEach(function (l) { x.fillText(l, 60, y + size * .55); y += size * 1.18; }); y += 26;
+    var set = e.mode === '成組', it = e.items, many = it.length > 1, same = set || it.every(function (q) { return String(q.price) === String(it[0].price) && !q.bulkQty; }), left = W - 120, price = set ? e.setPrice : it[0].price, unit = String(it[0].unit).trim() || '個';
+    if ((!many || same) && price !== '') { // 價格牌
+      var pt = money(price), u = set ? e.setSize + ' 個一組' + (many ? '，可混搭' : '') : '／' + unit, bulk = !set && it[0].bulkQty && it[0].bulkPrice !== '' ? it[0].bulkQty + ' ' + unit + ' ' + money(it[0].bulkPrice) : '';
+      font(112); var pw = x.measureText(pt).width; font(40, 700); var uw = x.measureText(u).width, bw = bulk ? (font(54), x.measureText(bulk).width) : 0, wide = set ? Math.max(pw, uw) : pw + uw + 8, BW = Math.max(wide, bw) + 72, BH = 160 + (set ? 50 : 0) + (bulk ? 76 : 0), bx = W - 60 - BW, by = H - 50 - BH;
+      box(bx, by, BW, BH, 30, main); x.fillStyle = '#fff'; font(112); x.fillText(pt, bx + (BW - (set ? pw : wide)) / 2, by + 84);
+      font(40, 700); if (set) x.fillText(u, bx + (BW - uw) / 2, by + 168); else x.fillText(u, bx + (BW - wide) / 2 + pw + 8, by + 104);
+      if (bulk) { x.fillStyle = '#ffe27a'; font(54); x.fillText(bulk, bx + (BW - bw) / 2, by + 182); }
+      left = bx - 60 - 40;
+    }
+    var row = many ? it.map(function (q) { return [q.code, String(q.name).trim()].filter(String).join(' ') + (same || q.price === '' ? '' : '　' + money(q.price)); }) : points(e), cols = many && !same && row.length > 3 ? 2 : 1, big = many && !same && row.length < 4, gap = big ? 86 : 64, max = Math.floor((H - 40 - y) / gap) * cols;
+    if (many && same && row.every(function (q) { return q.length < 2; })) row = [row.join('、') + ' 共 ' + row.length + ' 款'];
+    if (row.length > max) row = row.slice(0, max - 1).concat('還有 ' + (row.length - max + 1) + ' 款，請看貼文');
+    row.forEach(function (q, m) { var lx = 60 + m % cols * (left / cols + 10), ly = y + 28 + Math.floor(m / cols) * gap; x.fillStyle = main; x.beginPath(); x.arc(lx + 9, ly, 9, 0, 7); x.fill(); x.fillStyle = '#26302b'; fit(q, left / cols - 40, big ? 58 : 42, 24, 600); x.fillText(q, lx + 34, ly); });
+    var q = .92, out; do { out = c.toDataURL('image/jpeg', q); q -= .06; } while (out.length > 400000 && q > .3);
+    return out;
+  });
+}
+function remake() {
+  clearTimeout(remake.t); var e = S.edit; if (!e || e.pic !== '自動' || !e.raw) return;
+  remake.t = setTimeout(function () { makePoster(e).then(function (d) { if (S.edit !== e) return; e.made = d; if ($('#made')) $('#made').src = d; if (e.points == null && $('#epoints')) $('#epoints').value = points(e).join('\n'); }, function (x) { e.raw = ''; S.err = x.message; render(); }); }, 200);
 }
 function kindLines(p, icon) {
   var many = p.items.length > 1, l = p.items.map(function (it) { return (many ? [it.code, it.name].filter(String).join(' ') : it.name) + (p.mode === '成組' ? '' : ' ' + icon + unitPrice(it)) + (it.limit !== '' ? '（限量 ' + it.limit + '）' : ''); }).map(function (x) { return x.trim(); }).filter(String);
@@ -643,7 +703,7 @@ function takeCopy(e) {
   t = t.replace(/^(?:好的|沒問題|當然|以下是|這是)[^\n]*(?:文案|版本)[^\n]*[:：!！。]\s*\n/, '').replace(/\n{3,}/g, '\n\n').trim();
   var first = plain(t.split('\n')[0]);
   if (!e.title.trim() && t.indexOf('\n') > 0 && first.length <= 40) e.title = first;
-  e.desc = t;
+  e.desc = t; e.points = null;
 }
 // 標題和文案第一行一樣時，只留標題，貼文才不會重複
 function dropTitle(e) { var t = e.desc.trim(), k = t.indexOf('\n'); return k > 0 && plain(t.slice(0, k)) === e.title.trim() ? t.slice(k).trim() : t; }
@@ -653,7 +713,9 @@ function postText(p) {
     '登記方式，選一種就好：', u ? '① 點連結，不用登入\n' + u : null, (u ? '② ' : '') + '在下面留言：' + eg + (ds.length ? '，' + day(ds[0]).split('（')[0] + ' 拿' : '') + (s.ship ? '\n🚚 要宅配請點連結填資料，不要把地址留在群組' : '')]).filter(function (x) { return x !== null; }).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 function vPub() {
-  return '<h1>發到 LINE</h1><ol><li>複製下面的文字</li><li>到群組開新的記事本，放上你做好的圖</li><li>貼上文字，發佈</li></ol><button class="go wide" data-a="copyPost">複製文字</button><div class="card in pre" id="post">' + h(postText(S.pub)) + '</div><button class="wide" data-a="closePub">完成</button>';
+  var ph = S.pub.photos;
+  return '<h1>發到 LINE</h1>' + (ph.length ? '<h2>1. 存海報</h2><p class="mute">手機長按圖片就能存。</p>' + ph.map(function (id, i) { return '<img class="photo" alt="海報 ' + (i + 1) + '" data-ph="' + h(id) + '" style="margin-bottom:8px">'; }).join('') + '<p><button data-a="savePic">用電腦：下載圖片</button></p>' : '') +
+    '<h2>' + (ph.length ? '2' : '1') + '. 複製文字</h2><button class="go wide" data-a="copyPost">複製文字</button><div class="card in pre" id="post">' + h(postText(S.pub)) + '</div><h2>' + (ph.length ? '3' : '2') + '. 到群組記事本發佈</h2><p class="mute">開新的記事本，' + (ph.length ? '放上海報，' : '') + '貼上文字。</p><button class="wide" data-a="closePub">完成</button>';
 }
 /* 到貨通知 */
 function tags(list) { var m = {}, out = []; list.forEach(function (o) { if (!m[who(o.name)]) { m[who(o.name)] = 1; out.push('@' + o.name); } }); return out; }
@@ -698,10 +760,10 @@ function vSet() {
 function saveShip(method) { var x = S.ship; act(call('adminSetShip', [S.token, x.code, { method: method, to: x.to, phone: x.phone, addr: x.addr }], 2), function () { S.data.orders.forEach(function (o) { if (o.code === x.code) { o.method = method; ['to', 'phone', 'addr'].forEach(function (k) { o[k] = method === '宅配' ? x[k].trim() : ''; }); S.just[o.code] = o.status; } }); S.ship = null; toast('已儲存'); }); }
 function refresh() { return call('adminData', [S.token], 2).then(function (d) { S.data = d; }); }
 function setStatus(codes, to, then) { act(call('adminSetStatus', [S.token, codes, to], 2), function () { S.data.orders.forEach(function (o) { if (codes.indexOf(o.code) >= 0) o.status = to; }); if (then) then(); }); }
-function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; });  if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
+function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; }); e.pic = e.photos.length ? '自己' : '自動'; e.raw = e.made = ''; e.points = null; if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
 
 // 切去 AI App 再回來，瀏覽器可能已重新載入，所以新貼文隨時留草稿（圖片太大不存）
-function draft() { if (S.edit && !S.edit.id) save('draft', Object.assign({}, S.edit, { photos: [] })); }
+function draft() { if (S.edit && !S.edit.id) save('draft', Object.assign({}, S.edit, { photos: [], raw: '', made: '', noPic: false })); }
 function noDraft() { save('draft', null); }
 
 /* ---- 事件 ---- */
@@ -739,18 +801,23 @@ var A = {
   addItem: function (v) { S.rows[v].items.push({ id: '', qty: 1 }); S.req = uid(); render(); },
   delItem: function (v) { v = v.split(','); S.rows[v[0]].items.splice(v[1], 1); S.req = uid(); render(); },
   import: function () { var now = stockRow(S.rows.filter(function (r) { return r.use; })[0]), l = S.rows.filter(function (r) { return r.use; }).map(function (r) { return { name: r.name, method: r.method, date: r.date, time: r.time, note: r.note, items: r.items }; }); act(call('adminImport', [S.token, S.req, l], 2).then(function (n) { clearShots(); S.raw = ''; return refresh().then(function () { return n; }); }), function (n) { S.tab = 'pick'; S.day = now ? 'H' : 'W'; toast('加入 ' + n + ' 筆'); scrollTo(0, 0); }); },
-  new: function () { var d = load('draft', null); S.edit = d && d.items ? d : { id: '', title: '', desc: '',  supply: '預購', mode: '單件', setSize: 2, setPrice: '', deadline: '', photos: [], items: [newItem('A')] }; if (d && d.items) toast('接著上次沒寫完的'); top_(); },
+  new: function () { var d = load('draft', null); S.edit = d && d.items ? Object.assign({ pic: '自動', raw: '', made: '' }, d) : { id: '', title: '', desc: '', pic: '自動', raw: '', made: '', points: null,  supply: '預購', mode: '單件', setSize: 2, setPrice: '', deadline: '', photos: [], items: [newItem('A')] }; if (d && d.items) toast('接著上次沒寫完的'); top_(); },
   edit: function (v) { S.edit = editable(byId(S.data.posts, v)); top_(); }, again: function (v) { S.edit = editable(byId(S.data.posts, v), true); top_(); },
   closeP: function () { if (!S.edit.id) noDraft(); S.edit = null; S.err = ''; render(); }, supply: function (v) { S.edit.supply = v; render(); }, mode: function (v) { S.edit.mode = v; if (!S.edit.setSize) S.edit.setSize = 2; render(); },
   addKind: function () { var l = S.edit.items, used = l.map(function (i) { return i.code; }), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function (x) { return used.indexOf(x) < 0; }); if (!l[0].code) l[0].code = c.shift(); if (c.length) l.push(Object.assign(newItem(c[0]), { price: l[l.length - 1].price, unit: l[l.length - 1].unit })); render(); },
   delKind: function (v) { S.edit.items.splice(v, 1); render(); }, delPic: function (v) { S.edit.photos.splice(v, 1); render(); },
+  pic: function (v) { S.edit.pic = v; S.err = ''; render(); },
+  savePic: function () { S.pub.photos.forEach(function (id, i) { if (!PH[id]) return; var a = document.createElement('a'); a.href = PH[id]; a.download = '海報' + (i + 1) + '.jpg'; document.body.appendChild(a); a.click(); a.remove(); }); },
   copyAi: function () {
     var e = S.edit, no = (e.mode === '成組' ? e.setPrice === '' : e.items.some(function (i) { return i.price === ''; })) ? '先填價格，海報才放得上去。' : !e.title.trim() ? '先貼上文案和標題，海報才有內容可以放。' : '';
     S.err = no; render(); if (no) $('.err').scrollIntoView({ block: 'center' }); else copy(aiText(e));
   },
   saveP: function () {
-    var e = S.edit, isNew = !e.id;
-    act(call('adminSavePost', [S.token, Object.assign({}, e, { desc: dropTitle(e) })]).then(function (id) { return refresh().then(function () { S.edit = null; if (isNew) { noDraft(); S.pub = byId(S.data.posts, id); } }); }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
+    var e = S.edit, isNew = !e.id, auto = e.pic === '自動';
+    if (auto && !e.raw && !e.noPic) { e.noPic = true; S.err = '還沒選產品照片，所以沒有海報。真的不放圖，再按一次上架。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; }
+    act(makePoster(e).then(function (d) { // 用最後填的內容再做一次，價格才不會是舊的
+      return call('adminSavePost', [S.token, Object.assign({}, e, { desc: dropTitle(e), raw: '', made: '', photos: auto ? d ? [{ data: d }] : [] : e.photos })]);
+    }).then(function (id) { return refresh().then(function () { S.edit = null; if (isNew) { noDraft(); S.pub = byId(S.data.posts, id); } }); }), function () { toast(isNew ? '已上架' : '已儲存'); scrollTo(0, 0); });
   },
   off: function (v) { act(call('adminSetOn', [S.token, v, false], 2).then(refresh), function () { toast('已下架'); }); },
   pub: function (v) { S.pub = byId(S.data.posts, v); top_(); }, closePub: function () { S.pub = null; render(); }, copyPost: function () { copy(postText(S.pub)); },
@@ -777,8 +844,8 @@ document.addEventListener('input', function (e) {
   if (d.f === 'find') { S.find = t.value; $('#list').innerHTML = vList(); }
   else if (d.f === 'raw') S.raw = t.value;
   else if (d.f) { S.form[d.f] = t.value; S.req = null; }
-  else if (d.e) { S.edit[d.e] = t.value; if (d.e === 'desc' && e.inputType === 'insertFromPaste') { takeCopy(S.edit); return render(); } draft(); if ($('#risk')) $('#risk').textContent = risk(S.edit); }
-  else if (d.i != null && S.edit) { S.edit.items[d.i][d.k] = d.k === 'code' ? t.value.toUpperCase() : t.value; draft(); }
+  else if (d.e) { S.edit[d.e] = t.value; if (d.e === 'desc' && e.inputType === 'insertFromPaste') { takeCopy(S.edit); return render(); } draft(); remake(); if ($('#risk')) $('#risk').textContent = risk(S.edit); }
+  else if (d.i != null && S.edit) { S.edit.items[d.i][d.k] = d.k === 'code' ? t.value.toUpperCase() : t.value; draft(); remake(); }
   else if (d.s) S.set[d.s] = t.value;
   else if (d.h) S.ship[d.h] = t.value;
   else if (d.r != null) { var r = S.rows[d.r]; if (d.j != null) { r.items[d.j][d.k] = d.k === 'qty' ? Number(t.value) : t.value; } else r[d.k] = t.value; S.req = uid(); }
@@ -789,6 +856,7 @@ document.addEventListener('change', function (e) {
   if (d.n) { S.note.no[d.n] = !t.checked; return render(); }
   if (d.od) { var v = t.value; act(call('adminSetDate', [S.token, d.od, v], 2), function () { S.data.orders.forEach(function (o) { if (o.code === d.od) o.date = v; }); toast(v ? '改成 ' + day(v) : '日期拿掉了'); }); return; }
   if (t.id === 'shots') return pickShots(t.files);
+  if (t.id === 'prod' && t.files.length) { var q = S.edit; S.err = ''; return shrink(t.files[0]).then(function (d) { q.raw = d; q.made = ''; return makePoster(q); }).then(function (d) { q.made = d; render(); }, function (x) { q.raw = ''; S.err = x.message; render(); }); }
   if (t.id !== 'file' || !t.files.length) return;
   var ed = S.edit; S.err = '';
   [].slice.call(t.files, 0, 4 - ed.photos.length).reduce(function (p, f) { return p.then(function () { return shrink(f).then(function (x) { ed.photos.push({ data: x }); }); }); }, Promise.resolve()).then(render, function (x) { S.err = x.message; render(); });
@@ -803,7 +871,7 @@ function render() {
   document.querySelectorAll('.shot').forEach(function (d) { at[d.dataset.i] = d.scrollTop; });
   $('#app').innerHTML = S.view === 'admin' ? vAdmin() : S.view === 'done' ? vDone() : vShop();
   if (id && id !== 'app' && $('#' + id)) $('#' + id).focus({ preventScroll: true });
-  photos();
+  photos(); remake();
   document.querySelectorAll('.shot').forEach(function (d) { d.scrollTop = at[d.dataset.i] || 0; });
   document.querySelectorAll('.pics').forEach(function (d, i) { d.scrollLeft = left[i] || 0; });
 }

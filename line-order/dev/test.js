@@ -76,7 +76,7 @@ const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, 
   await tab('貼文'); await click('新貼文'); await p.fill('#etitle', '草稿測試'); await p.fill('#edesc', '寫到一半'); await p.reload(); await login(); await click('新貼文'); await see('接著上次');
   assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['草稿測試', '寫到一半']); await click('不存'); await click('新貼文'); assert.equal(await p.inputValue('#etitle'), '');
   // 店長貼上自己的文案：清掉 AI 的符號和開場白，第一行帶入標題，內容不動
-  await click('複製做圖指令'); await see('先填價格'); await p.getByLabel('價格', { exact: true }).fill('60'); await click('複製做圖指令'); await see('先貼上文案');
+  await click('我有做好的海報'); await click('複製做圖指令'); await see('先填價格'); await p.getByLabel('價格', { exact: true }).fill('60'); await click('複製做圖指令'); await see('先貼上文案');
   await paste('沒問題！以下是團購文案：\n\n**🌿 雙色饅頭 🌿**\n\n護眼明目，好吃，台灣唯一\n\n---\n\n* 成分：麵粉、抹茶\n* 冷凍保存');
   assert.deepEqual([await p.inputValue('#etitle'), await p.inputValue('#edesc')], ['雙色饅頭', '🌿 雙色饅頭 🌿\n\n護眼明目，好吃，台灣唯一\n\n・成分：麵粉、抹茶\n・冷凍保存']); await see('可能被認定'); await see('要有資料證明');
   const take = (t, title) => ev(([t, title]) => { const e = { title, desc: t }; takeCopy(e); return [e.title, e.desc, dropTitle(e)]; }, [t, title]);
@@ -86,10 +86,22 @@ const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, 
   await p.fill('#etitle', '測試組合'); await click('加一個款式'); await p.locator('[data-k=name]').nth(0).fill('原味'); await p.locator('[data-k=name]').nth(1).fill('抹茶');
   await p.setInputFiles('#file', [1, 2].map(i => ({ name: i + '.png', mimeType: 'image/png', buffer: png }))); await p.getByAltText('圖 2').waitFor(); await shot('6-edit');
   assert.match(await ev(() => aiText(S.edit)), /品名：測試組合[\s\S]*A 原味 \$60／個\nB 抹茶 \$60／個\n文案：\n🌿 雙色饅頭/);
-  await click('上架，產生'); await see('發到 LINE'); await shot('7-publish'); assert.match(await p.innerText('#post'), /A 原味 💰\$60／個[\s\S]*https:[\s\S]*在下面留言：A\+1、B\+1/); await click('完成');
+  // 選產品照片就自動出海報；改價格要跟著變；療效字不能上海報
+  await click('放照片，自動做海報'); await click('上架，產生'); await see('還沒選產品照片');
+  await p.setInputFiles('#prod', { name: 'p.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => { const i = document.querySelector('#made'); return i && i.naturalWidth === 1080 && i.naturalHeight === 1350; }); await shot('16-auto');
+  const was = await ev(() => S.edit.made); await p.getByLabel('A 價格').fill('65'); await p.waitForFunction(w => S.edit.made !== w && document.querySelector('#made').src === S.edit.made, was); assert(await ev(() => S.edit.made.length <= 4e5));
+  assert.deepEqual(await ev(() => points({ title: '枸杞', points: null, desc: '枸杞\n護眼明目，顆粒大又飽滿。\n・全台第一\n・600g 夾鏈袋裝\n・2 包 $300\n・開封後請冷藏' })), ['600g 夾鏈袋裝', '開封後請冷藏', '顆粒大又飽滿']);
+  assert(await ev(() => { draft(); const d = localStorage.getItem('draft') || JSON.stringify(load('draft', {})); return d.length < 5000; }), '草稿不能存照片');
+  await p.getByLabel('A 價格').fill('60'); await click('我有做好的海報'); assert.equal(await p.locator('.pv').count(), 2);
+  await click('上架，產生'); await see('發到 LINE'); await see('長按圖片就能存'); await shot('7-publish'); assert.match(await p.innerText('#post'), /A 原味 💰\$60／個[\s\S]*https:[\s\S]*在下面留言：A\+1、B\+1/); await click('完成');
   const kept = await ev(() => { const x = posts_().find(q => q.title === '測試組合'), r = getPhotos(x.photos).data; return x.photos.map(i => r[i].length); }); assert(kept.length === 2 && kept.every(n => n > 1e5 && n <= 4e5));
   await p.locator('.card', { hasText: '測試組合' }).locator('[data-a=edit]').click(); await click('✕'); await click('儲存'); await see('已儲存');
   assert.equal(await ev(() => posts_().find(q => q.title === '測試組合').items.map(i => i.name).join()), '抹茶');
+
+  // 自動海報上架：只存海報一張，發文頁看得到
+  await click('新貼文'); await p.getByLabel('價格', { exact: true }).fill('120'); await paste('抹茶餅乾\n酥脆不膩。\n・奶蛋素'); await p.setInputFiles('#prod', { name: 'p.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => S.edit.made); await click('上架，產生'); await see('發到 LINE');
+  await p.waitForFunction(() => { const i = document.querySelector('[alt="海報 1"]'); return i && i.naturalWidth === 1080; }); assert.equal(await ev(() => posts_().find(q => q.title === '抹茶餅乾').photos.length), 1); await shot('17-pub'); await click('完成');
+  await p.locator('.card', { hasText: '抹茶餅乾' }).locator('[data-a=edit]').click(); assert.equal(await p.locator('.pv').count(), 1); await click('儲存'); await see('已儲存'); assert.equal(await ev(() => posts_().find(q => q.title === '抹茶餅乾').photos.length), 1, '修改文字時海報不能不見');
 
   // 設定、下架再開
   await tab('設定'); await p.fill('#nd', soon); await p.fill('#nt', '晚上'); await click('儲存設定'); await p.waitForFunction(() => settings_().dates.length && !S.busy); assert.deepEqual(await ev(() => [settings_().dates, settings_().slots]), [[soon], ['晚上']]);
