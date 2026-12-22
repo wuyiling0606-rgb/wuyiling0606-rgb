@@ -1,6 +1,6 @@
 /* 測試／試玩用：在瀏覽器裡模擬 Google 試算表環境。正式安裝不需要這個檔案。 */
 (function (g) {
-  function Sheet(name) { this.name = name; this.d = []; this.max = 4; }
+  function Sheet(name) { this.name = name; this.d = []; this.f = {}; this.max = 4; }
   Sheet.prototype = {
     getLastRow: function () { var n = this.d.length; while (n && !(this.d[n - 1] || []).some(function (v) { return v !== '' && v != null; })) n--; return n; },
     getMaxRows: function () { return this.max; }, insertRowsAfter: function (a, n) { this.max += n; }, deleteRow: function (r) { this.d.splice(r - 1, 1); this.max--; },
@@ -12,11 +12,12 @@
         setValues: function (v) {
           if (v.length !== n) throw new Error('列數不符');
           v.forEach(function (row, i) { if (row.length !== m) throw new Error('欄數不符'); row.forEach(function (x, j) {
-            if (typeof x === 'string') { if (x.length > 50000) throw new Error('儲存格過長'); if (/^[=+]/.test(x)) throw new Error('公式注入：' + x); if (x[0] === "'") x = x.slice(1); }
+            if (typeof x === 'string') { if (x.length > 50000) throw new Error('儲存格過長'); if (/^[=+]/.test(x)) throw new Error('公式注入：' + x); if (x[0] === "'") x = x.slice(1); else if (/^\d+$/.test(x) && s.f[(r + i) + ',' + (c + j)] !== '@') x = Number(x); } // 真的試算表也會把 0912 變成 912
             (s.d[r - 1 + i] = s.d[r - 1 + i] || [])[c - 1 + j] = x; }); });
           return api;
         },
-        setValue: function (v) { return api.setValues([[v]]); }, setNumberFormats: function () { return api; }, setFontWeight: function () { return api; }
+        setValue: function (v) { return api.setValues([[v]]); }, setNumberFormat: function (x) { for (var i = 0; i < n; i++) for (var j = 0; j < m; j++) s.f[(r + i) + ',' + (c + j)] = x; return api; },
+        setNumberFormats: function (v) { v.forEach(function (row, i) { row.forEach(function (x, j) { s.f[(r + i) + ',' + (c + j)] = x; }); }); return api; }, setFontWeight: function () { return api; }
       };
       return api;
     }

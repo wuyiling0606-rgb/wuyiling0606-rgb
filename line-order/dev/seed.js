@@ -2,7 +2,7 @@
 (function () {
   window.__menu = true; setPassword(); window.__menu = false;
   var t = adminLogin('demo1234').data, my = window.POSTERS || [];
-  adminSaveSettings(t, { shop: '巷口團購（示範）', place: '巷口小店', notice: '', dates: [], slots: [], url: '' });
+  adminSaveSettings(t, { shop: '巷口團購（示範）', place: '巷口小店', notice: '', dates: [], slots: [], url: '', ship: true, shipFee: 100, shipFree: 1500, shipNote: '（示範）店家確認後再匯款，款項收到後寄出。' });
   function pic(title, bg, fg) {
     var c = document.createElement('canvas'); c.width = 800; c.height = 1000; var x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 800, 1000); x.fillStyle = fg;
     x.beginPath(); x.arc(400, 610, 250, 0, 7); x.fill(); x.font = '800 92px sans-serif'; x.fillText(title, 60, 170); x.font = '40px sans-serif'; x.fillText('（示範圖）', 60, 240); return { data: c.toDataURL('image/jpeg', .8) };
@@ -11,8 +11,9 @@
   var save = function (p) { var r = adminSavePost(t, p); if (!r.ok) throw new Error(r.error); return r.data; };
   var date = save({ title: '公館紅棗乾', desc: '日曬紅棗，600g 夾鏈袋裝。\n開封後請冷藏。', mode: '單件', photos: [my[0] ? { data: my[0] } : pic('公館紅棗乾', '#f6ece2', '#a5281f')], items: [it('A', '紅棗', 170, { unit: '包', bulkQty: 2, bulkPrice: 300 }), it('B', '枸杞', 340, { unit: '包' })] });
   save({ title: '亞麻蔓越莓歐包', desc: '300g，亞麻籽與蔓越莓。', mode: '單件', photos: [my[1] ? { data: my[1] } : pic('亞麻蔓越莓歐包', '#f8efe0', '#b8742e')], items: [it('', '', 120)] });
-  save({ title: '手工蛋糕', desc: '當天現做，請先預訂。', mode: '單件', photos: [pic('手工蛋糕', '#eae6f2', '#5b4a86')], items: [it('A', '原味 4吋', 280), it('B', '原味 6吋', 520), it('C', '野生藍莓 4吋', 320), it('D', '野生藍莓 6吋', 580)] });
+  save({ title: '手工蛋糕', supply: '現貨', desc: '每天現做，請選哪天來拿。', mode: '單件', photos: [pic('手工蛋糕', '#eae6f2', '#5b4a86')], items: [it('A', '原味 4吋', 280), it('B', '原味 6吋', 520), it('C', '野生藍莓 4吋', 320), it('D', '野生藍莓 6吋', 580)] });
   save({ title: '造型吊飾', desc: '四款，看圖選代號。', mode: '成組', setSize: 2, setPrice: 250, photos: [pic('造型吊飾', '#e4efec', '#1f6f63')], items: [it('A', '', ''), it('B', '', ''), it('C', '', ''), it('D', '', '')] });
   var p = index_(posts_())[date];
-  adminImport(t, 'seed', [{ name: '小魚', items: [{ id: p.items[0].id, qty: 2 }] }, { name: '阿宏', items: [{ id: p.items[0].id, qty: 1 }, { id: p.items[1].id, qty: 1 }] }, { name: 'Mei 林', items: [{ id: p.items[1].id, qty: 1 }] }]);
+  adminImport(t, 'seed', [{ name: '小魚', items: [{ id: p.items[0].id, qty: 2 }] }, { name: '阿宏', items: [{ id: p.items[0].id, qty: 1 }, { id: p.items[1].id, qty: 1 }] }, { name: 'Mei 林', items: [{ id: p.items[1].id, qty: 1 }] }, { name: '小晴', method: '宅配', items: [{ id: p.items[0].id, qty: 2 }] }]);
+  adminSetShip(t, orderRows_().filter(function (r) { return r['姓名'] === '小晴'; })[0]['訂單編號'], { method: '宅配', to: '示範小晴', phone: '0900000000', addr: '示範市示範路 1 號' });
 })();
