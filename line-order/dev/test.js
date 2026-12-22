@@ -1,4 +1,4 @@
-// node dev/build-demo.js && node dev/test.js [截圖資料夾]
+// node dev/build-demo.js && node dev/test.js [截圖資料夾] [要測的試玩檔]
 const { chromium } = require('playwright'), assert = require('assert'), path = require('path');
 const shots = process.argv[2];
 const part = (name, body) => async b => {
@@ -7,7 +7,7 @@ const part = (name, body) => async b => {
   const ev = (f, a) => p.evaluate(f, a), see = t => p.getByText(t).first().waitFor(), click = t => p.locator('button:visible', { hasText: t }).first().click(), tab = t => p.locator('nav button', { hasText: t }).click();
   const shot = async n => { assert(await ev(() => document.documentElement.scrollWidth <= innerWidth), n + ' 橫向溢出'); if (shots) await p.screenshot({ path: path.join(shots, n + '.png') }); };
   const login = async () => { await click('商家登入'); await p.fill('#pw', 'demo1234'); await click('登入'); await see('上架中'); };
-  await p.goto('file://' + path.resolve(__dirname, '../demo.html')); await see('手工蛋糕');
+  await p.goto('file://' + path.resolve(process.argv[3] || path.join(__dirname, '../demo.html'))); await see('手工蛋糕');
   const png = Buffer.from((await ev(() => { const c = document.createElement('canvas'); c.width = 1100; c.height = 1460; const x = c.getContext('2d'); for (let i = 0; i < 9000; i++) { x.fillStyle = `hsl(${Math.random() * 60} 60% ${30 + Math.random() * 60}%)`; x.fillRect(Math.random() * 1100, Math.random() * 1460, 25, 25); } return c.toDataURL('image/png'); })).split(',')[1], 'base64');
   const soon = await ev(() => Utilities.formatDate(new Date(Date.now() + 5 * 864e5), TZ, 'yyyy-MM-dd'));
   try { await body({ p, ev, see, click, tab, shot, login, png, soon }); assert.deepEqual(errs, []); console.log('通過：' + name); return true; }

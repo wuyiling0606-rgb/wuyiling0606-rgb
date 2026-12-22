@@ -2,6 +2,7 @@
 const fs = require('fs'), path = require('path'), r = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const out = process.argv[2] || path.join(__dirname, '../demo.html');
 const pics = process.argv.slice(3).map(f => 'data:image/jpeg;base64,' + fs.readFileSync(f).toString('base64'));
+if (pics.some(x => x.length > 400000)) { console.error('圖片太大，請先縮到 290 KB 以下的 JPG。'); process.exit(1); }
 const inject = '<script>\n' + [r('mock.js'), 'window.POSTERS = ' + JSON.stringify(pics) + ';', r('../Code.gs'), r('seed.js')].join('\n') + '\n</script>\n<script>\nvar PAGE = ';
 fs.writeFileSync(out, r('../Index.html')
   .replace('<head>', () => '<head>\n<title>線上登記（試玩）</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">')
