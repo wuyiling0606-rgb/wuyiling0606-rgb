@@ -147,6 +147,9 @@ const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, 
   await p.setInputFiles('#prod', { name: 'p.png', mimeType: 'image/png', buffer: png }); await p.waitForFunction(() => { const i = document.querySelector('#made'); return i && i.naturalWidth === 1080 && i.naturalHeight === 1350; }); await shot('16-auto');
   const was = await ev(() => S.edit.made); await p.getByLabel('A 價格').fill('65'); await p.waitForFunction(w => S.edit.made !== w && document.querySelector('#made').src === S.edit.made, was); assert(await ev(() => S.edit.made.length <= 4e5));
   assert.deepEqual(await ev(() => points({ title: '枸杞', points: null, desc: '枸杞\n護眼明目，顆粒大又飽滿。\n・全台第一\n・600g 夾鏈袋裝\n・2 包 $300\n・開封後請冷藏' })), ['600g 夾鏈袋裝', '開封後請冷藏', '顆粒大又飽滿']);
+  // 真實文案常見寫法：價格單獨一行、規格與成分、「特色：說明」；標題的括號不能拆成一半
+  assert.deepEqual(await ev(() => points({ title: '防風手套', points: null, desc: '防風手套\n$280\n280元\n#時尚簡約風\n✔ 可觸控螢幕：戴著也能滑手機\n尺寸：約長 23.5cm\n成分：聚酯纖維，彈性纖維\n瓶身：不鏽鋼（樹脂塗層）\n✔ 改善睡眠\n以前買過那種很難戴的手套嗎？\n內裡刷毛，保暖舒適' })), ['可觸控螢幕', '時尚簡約風', '內裡刷毛']);
+  assert.deepEqual(await ev(() => ['【季節限定】老欉柳丁來囉！', '【公館紅棗乾】', '紅棗乾】與【枸杞', '🌿抹茶（40g）'].map(plain)), ['【季節限定】老欉柳丁來囉！', '公館紅棗乾', '【紅棗乾】與【枸杞】', '抹茶（40g）']);
   assert(await ev(() => { draft(); const d = localStorage.getItem('draft') || JSON.stringify(load('draft', {})); return d.length < 5000; }), '草稿不能存照片');
   await p.getByLabel('A 價格').fill('60'); await click('使用已完成的海報'); assert.equal(await p.locator('.pv').count(), 2);
   await click('上架並產生'); await see('發布至 LINE'); await see('長按圖片即可儲存'); await shot('7-publish'); assert.match(await p.innerText('#post'), /A 原味 💰\$60／個[\s\S]*https:[\s\S]*於下方留言：A\+1、B\+1/); await click('完成');

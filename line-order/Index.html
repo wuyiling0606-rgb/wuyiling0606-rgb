@@ -139,9 +139,9 @@ function copy(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, old); else old();
 }
 // 標題用「霞鶩文楷」，只向 Google Fonts 要用得到的字；載不到就用手機內建字型
-function brush(text) {
-  var own = window.BRUSH ? 'Brush' : '"LXGW WenKai TC"', seen = brush.seen = brush.seen || {}, need = Array.from(String(text)).filter(function (c) { return /\S/.test(c) && !seen[c] && (seen[c] = 1); }), jobs = [];
-  while (!window.BRUSH && need.length) jobs.push(new Promise(function (ok) {
+function brush(text, more) { // more：海報標題是店家現打的，內嵌的字不夠用，要再向 Google 取
+  var own = (window.BRUSH ? 'Brush,' : '') + '"LXGW WenKai TC"', ask = !window.BRUSH || more, seen = brush.seen = brush.seen || {}, need = Array.from(String(text)).filter(function (c) { return ask && /\S/.test(c) && !seen[c] && (seen[c] = 1); }), jobs = [];
+  while (need.length) jobs.push(new Promise(function (ok) {
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = ok; setTimeout(ok, 2500);
     l.href = 'https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@700&display=swap&text=' + encodeURIComponent(need.splice(0, 200).join('')); document.head.appendChild(l);
   }));
@@ -781,7 +781,7 @@ function vRow(r, i, items) {
 }
 
 /* ---- 貼文 ---- */
-var RISK = /免疫力?|抵抗力|防禦力|明目|護眼|雙眼|補血|補腎|滋陰|養顏|氣色|好肌膚|抗老|衰老|老化|新陳代謝|疲勞|排毒|減肥|瘦身|降血[壓糖脂]|抗氧化|抗發炎|治療|預防|改善|療效|暖胃/g;
+var RISK = /免疫力?|抵抗力|防禦力|明目|護眼|雙眼|補血|補腎|滋陰|養顏|氣色|好肌膚|抗老|衰老|老化|代謝|疲勞|睡眠|好眠|神經系統|大腦|腦霧|調整體質|細胞|強健骨骼|賦活|健康翻倍|排毒|減肥|瘦身|降血[壓糖脂]|抗氧化|抗發炎|治療|預防|改善|療效|暖胃/g;
 var PROOF = /唯一|第一|冠軍|金牌|大臣賞|得獎|獲獎|最高榮譽|認證|有機|無毒|[零無不]添加/g;
 function found(t, re) { var s = {}; (t.match(re) || []).forEach(function (x) { s[x] = 1; }); return Object.keys(s).join('、'); }
 function risk(e) {
@@ -832,21 +832,29 @@ function vEdit() {
     '<h2>4. 上架</h2>' + f('deadline', '收單時間 <small>不限請留空</small>', 'type="datetime-local"') + errBox() +
     '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架並產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不儲存，返回上一頁</button>';
 }
-// 從文案挑海報重點：先挑條列，再挑短句；有療效、需證明的字跟價格都跳過
+// 從文案挑海報重點：先挑條列，再挑獨立短句，最後才拆長句；有療效、需證明的字、價格、規格、成分與聊天語氣都跳過
+var SPEC = /^(?:成[分份]|內容|原料|主要食材|材[質料]|主材質|(?:原)?產地|進口|(?:商品|產品|個箱)?尺寸|(?:商品)?重量|(?:滿|商品|建議)?容量|顏色|種類|規格|保存|售價|[原特]價|超值|優惠|限時|現省|採收|預計|有效|到貨|現貨|預購|溫馨提醒|注意|商品特色|產品.{0,4}特色|適用熱源|本體|底面)|特色$|型態|無法使用|叮嚀|公分|\d\s*(?:cm|mm|克|kg)\b|回饋價|結單|收單/i;
+var TALK = /[你您我嗎呢了]|是不是|不再|而是|為了|目前|以前|如果|讓|也能|都能|不用|這款|這雙|推薦/;
 function points(e) {
   if (e.points != null) return e.points.split('\n').map(function (x) { return x.trim(); }).filter(String).slice(0, 3);
-  var a = [], b = [];
+  var a = [], b = [], c = [], name = flat(e.title), add = function (to, y) {
+    y = plain(y.trim()); var f = flat(y);
+    if (y.length < 3 || y.length > 16 || !/[\u3400-\u9fffA-Za-z]{2}/.test(y) || SPEC.test(y) || found(y, RISK) || found(y, PROOF) || name && (name.indexOf(f) >= 0 || f.indexOf(name) >= 0)) return;
+    to.push(y);
+  };
   dropTitle(e).split('\n').forEach(function (l) {
-    l = l.trim(); var x = plain(l), bul = x && l.indexOf(x) > 0;
-    if (!x || /https?:|[$＄]|\d\s*元|取貨|登記|留言|\+1/.test(x)) return;
-    (bul && x.length <= 16 ? [x] : x.split(/[，。！!；;？?～~]/)).forEach(function (y) { y = plain(y.trim()); if (y.length >= 3 && y.length <= 16 && !found(y, RISK) && !found(y, PROOF)) (bul ? a : b).push(y); });
+    l = l.trim(); var x = plain(l), bul = x && /^[^\u3400-\u9fffA-Za-z0-9#【「『（(〔\[]/.test(l), part = x.split(/[：:]/), head = part[0].trim();
+    if (!x || /https?:|[$＄]|\d\s*元|取貨|登記|留言|\+1|#.*#/.test(l) || SPEC.test(x)) return;
+    if (part.length > 1) { if (head.length > 3 && part[1].trim()) add(bul ? a : b, head); return; } // 「特色：說明」只取前半；「瓶身：不鏽鋼」這種短的是規格
+    if (x.length <= 16 && !/[，。！!；;？?～~]/.test(x)) return add(bul ? a : b, x);
+    x.split(/[，。！!；;？?～~]/).forEach(function (y) { if (!TALK.test(y)) add(bul ? a : c, y); });
   });
-  return a.concat(b).filter(function (x, i, l) { return l.indexOf(x) === i; }).slice(0, 3);
+  return a.concat(b, c).filter(function (x, i, l) { return l.indexOf(x) === i; }).slice(0, 3);
 }
 // 海報在瀏覽器裡排版，不經過 AI：照片不會被改，字也不會亂掉
 function makePoster(e) {
   if (e.pic !== '自動' || !e.raw) return Promise.resolve('');
-  return brush(e.title + S.data.settings.shop).then(function () { return img(e.raw); }).then(function (i) {
+  return brush(e.title + S.data.settings.shop, true).then(function () { return img(e.raw); }).then(function (i) {
     var W = 1080, H = 1350, P = 830, c = canvas(W, H), x = c.getContext('2d'), iw = i.naturalWidth, ih = i.naturalHeight, F = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
     var T = 'Brush,"LXGW WenKai TC",' + F, face = T, font = function (n, w) { x.font = (w || 800) + ' ' + n + 'px ' + face; }, fit = function (t, max, n, min, w) { do { font(n, w); n -= 2; } while (x.measureText(t).width > max && n >= min); return n + 2; };
     var box = function (l, t, w, hh, r, fill) { x.fillStyle = fill; x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + hh, r); x.arcTo(l + w, t + hh, l, t + hh, r); x.arcTo(l, t + hh, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); x.fill(); };
@@ -867,7 +875,11 @@ function makePoster(e) {
     font(42); var tw = x.measureText(e.supply).width; box(W - 40 - tw - 56, 40, tw + 56, 76, 38, main); x.fillStyle = '#fff'; x.fillText(e.supply, W - 40 - tw - 28, 80);
     // 標題：一行放得下就一行，不然最多兩行
     face = T; var y = P + 44, t = e.title.trim(), size = fit(t, W - 120, 104, 72), lines = [t]; x.fillStyle = dark;
-    if (x.measureText(t).width > W - 120) { size = 78; do { font(size); lines = ['']; t.split('').forEach(function (ch) { var l = lines[lines.length - 1]; if (x.measureText(l + ch).width > W - 120) lines.push(ch.trim()); else lines[lines.length - 1] = l + ch; }); size -= 4; } while (lines.length > 2 && size > 30); size += 4; }
+    if (x.measureText(t).width > W - 120) { size = 78; var tok = t.match(/[A-Za-z0-9.+%&'-]+|[^A-Za-z0-9]/g), wd = function (l) { return x.measureText(l).width; };
+      do { font(size); lines = ['']; tok.forEach(function (w) { var l = lines[lines.length - 1]; if (l && wd(l + w) > W - 120) lines.push(w.trim()); else lines[lines.length - 1] = l + w; }); size -= 4; } while ((lines.length > 2 || wd(lines[0]) > W - 120) && size > 30); size += 4;
+      if (lines.length === 2) { // 兩行盡量等長，優先斷在空格或標點後面；英文單字不拆開
+        var best = Infinity; tok.forEach(function (w, n) { var p = tok.slice(0, n + 1).join('').trim(), q = tok.slice(n + 1).join('').trim(), m = Math.max(wd(p), wd(q)); if (!q || m > W - 120 || /^[，。！？、～：；）」』】・]/.test(q)) return; m -= /[\s，。！？、～：；）」』】・|]$/.test(tok.slice(0, n + 1).join('')) ? 160 : 0; if (m < best) { best = m; lines = [p, q]; } });
+      } }
     font(size); lines.forEach(function (l) { x.fillText(l, 60, y + size * .55); y += size * 1.18; }); y += 26; face = F;
     var set = e.mode === '成組', it = e.items, many = it.length > 1, same = set || it.every(function (q) { return String(q.price) === String(it[0].price) && !q.bulkQty; }), left = W - 120, price = set ? e.setPrice : it[0].price, unit = String(it[0].unit).trim() || '個';
     if ((!many || same) && price !== '') { // 價格牌
@@ -903,7 +915,16 @@ function aiText(e) {
     '【請勿放入】', '・上述資料未提供的產地、得獎、認證或數字', '・功效宣稱，例如顧眼睛、增強免疫力、補血、抗老；即使文案提及亦請勿放入']
     .filter(function (x) { return x !== null; }).join('\n');
 }
-function plain(x) { return x.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[^\u3400-\u9fffA-Za-z0-9)）!！?？]+$/g, '').replace(/^(?:品名|標題)\s*[:：]\s*/, ''); }
+// 去掉頭尾的符號；拆到一半的括號要補回來，例如「【季節限定】柳丁」不能變成「季節限定】柳丁」
+function plain(x) {
+  var s = plainEnds(x);
+  ['【】', '『』', '「」', '（）', '()', '[]', '《》'].forEach(function (p) {
+    var o = p[0], c = p[1]; if (s.indexOf(c) >= 0 && (s.indexOf(o) < 0 || s.indexOf(o) > s.indexOf(c))) s = o + s;
+    if (s.lastIndexOf(o) > s.lastIndexOf(c)) s += c;
+  });
+  return s;
+}
+function plainEnds(x) { return x.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[^\u3400-\u9fffA-Za-z0-9)）!！?？%％]+$/g, '').replace(/^(?:品名|標題)\s*[:：]\s*/, ''); }
 // 從 AI 複製來的文案常帶 **、# 和開場白，清掉；內容一個字都不改。第一行先當標題
 function takeCopy(e) {
   var t = e.desc.replace(/\r/g, '').replace(/\*\*/g, '').replace(/^[ \t]*#+[ \t]*/gm, '').replace(/^[ \t]*[*-][ \t]+/gm, '・').replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, '').trim();
@@ -1102,6 +1123,7 @@ var A = {
   },
   saveP: function () {
     var e = S.edit, isNew = !e.id, auto = e.pic === '自動';
+    if (!e.title.trim()) takeCopy(e);
     if (auto && !e.raw && !e.noPic) { e.noPic = true; S.err = '尚未選擇產品照片，因此沒有海報。若確定不放圖片，請再按一次上架。'; render(); $('.err').scrollIntoView({ block: 'center' }); return; }
     act(Promise.all([makePoster(e), makeSmall(e)]).then(function (two) { var d = two[0]; // 用最後填的內容再做一次，價格才不會是舊的
       return call('adminSavePost', [S.token, Object.assign({}, e, { desc: dropTitle(e), raw: '', made: '', photos: auto ? d ? [{ data: d }] : [] : e.photos, src: auto && e.raw ? e.src ? { id: e.src } : { data: e.raw } : null, points: auto && e.points || '', small: two[1] })]);
@@ -1152,7 +1174,7 @@ document.addEventListener('change', function (e) {
   if (d.od) { var v = t.value; act(call('adminSetDate', [S.token, d.od, v], 2), function () { S.data.orders.forEach(function (o) { if (o.code === d.od) { o.date = v; S.just[o.code] = S.just[o.code] || o.status; } }); toast(v ? '已改為 ' + day(v) : '已移除日期'); }); return; }
   if (t.id === 'shots') return pickShots(t.files);
   if (t.id === 'prod' && t.files.length) { // 失敗時保留原本那張，訊息顯示在選照片的地方
-    var q = S.edit, was = [q.raw, q.src], file = t.files[0]; S.picErr = ''; S.making = true; render();
+    var q = S.edit, was = [q.raw, q.src], file = t.files[0]; S.picErr = ''; S.making = true; if (!q.title.trim()) takeCopy(q); /* 有些手機貼上時不會通知網頁，標題會空著 */ render();
     return shrink(file, 1200, 280000).then(function (d) { q.raw = d; q.src = ''; return makePoster(q); }).then(function (d) { q.made = d; keepPic(q); }, function (x) { q.raw = was[0]; q.src = was[1]; S.picErr = x.message; }).then(function () { S.making = false; render(); });
   }
   if (t.id !== 'file' || !t.files.length) return;
