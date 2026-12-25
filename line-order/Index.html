@@ -189,7 +189,7 @@ function vShop() {
   if (!d.posts.length) o += '<p>目前沒有開放登記的商品。</p>'; else if (S.gone) o += '<div class="note">您點選的商品目前未開放登記，以下為其他商品。</div>';
   var one = byId(d.posts, S.post);
   o += one ? '<p><button class="wide" data-a="allPosts">查看全部商品（' + d.posts.length + '）</button></p>' : vFresh(d.posts);
-  return o + '<div id="zone">' + (one ? '' : seek('q', d.posts, '搜尋商品')) + '<div id="goods">' + vItems() + '</div></div><div id="check">' + vCheck() + '</div><p><button class="link" data-a="toAdmin">商家登入</button></p>';
+  return o + '<div id="zone">' + (one ? '' : seek('q', d.posts, '搜尋商品')) + '<div id="goods">' + vItems() + '</div></div><div id="check">' + vCheck() + '</div><p><button class="link" data-a="toAdmin">' + (S.token ? '返回後台' : '商家登入') + '</button></p>';
 }
 // 新品專區：上架 7 天內、還沒收單的，新的在前
 var FRESH = 7;
@@ -285,11 +285,13 @@ function loadShop() {
 }
 
 /* ---- 商家頁 ---- */
+// 店家登入後看顧客頁時，最上方留一條回後台的路
+function vPreview() { return S.token ? '<div class="note row"><span>店家預覽中。此處送出的登記為正式訂單。</span><button style="flex:none" data-a="toAdmin">返回後台</button></div>' : ''; }
 function vAdmin() {
   if (!S.token) return '<h1>商家登入</h1>' + errBox() + '<label for="pw">密碼</label><input id="pw" type="password" autocomplete="current-password"><p><button class="go wide" data-a="login"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '登入中…' : '登入') + '</button></p><button class="link" data-a="toShop">查看顧客頁面</button>';
   if (!S.data) return errBox() + (S.err ? '<button data-a="refresh">重新載入</button>' : '<p>載入中…</p>');
   var t = { goods: '貼文', paste: '讀取接龍', pick: '取貨', set: '設定' };
-  return '<nav class="tabs noprint">' + Object.keys(t).map(function (k) { return '<button class="chip" data-a="tab" data-v="' + k + '" aria-pressed="' + (S.tab === k) + '">' + t[k] + '</button>'; }).join('') + '</nav>' + errBox() + { pick: vPick, paste: vPaste, goods: vGoods, set: vSet }[S.tab]();
+  return '<div class="row noprint"><b>商家後台</b><button data-a="toShop">查看顧客頁面</button></div><nav class="tabs noprint">' + Object.keys(t).map(function (k) { return '<button class="chip" data-a="tab" data-v="' + k + '" aria-pressed="' + (S.tab === k) + '">' + t[k] + '</button>'; }).join('') + '</nav>' + errBox() + { pick: vPick, paste: vPaste, goods: vGoods, set: vSet }[S.tab]();
 }
 function live() { return S.data.orders.filter(function (o) { return o.status !== '已取消'; }); }
 function people(list) { var m = {}; list.forEach(function (o) { m[who(o.name)] = 1; }); return Object.keys(m).length; }
@@ -682,7 +684,7 @@ function rowShort(r) { // 成組賣的，數量有沒有湊滿
   return msg;
 }
 function badRow(r) { return !r.name.trim() || !r.items.length || r.items.some(function (i) { return !i.id || !(i.qty >= 1 && i.qty % 1 === 0); }) || !!rowShort(r) || !!r.stop; }
-function vWhich() { var ps = onSale(); return chips(pickBy(ps, S.pq).map(function (p) { return p.id; }).concat('all'), S.only, 'only', function (id) { return id === 'all' ? '包含多篇貼文' : byId(ps, id).title; }); }
+function vWhich() { var ps = onSale(); var hit = pickBy(ps, S.pq); return chips(ps.filter(function (p) { return p.id === S.only || hit.indexOf(p) >= 0; }).map(function (p) { return p.id; }).concat('all'), S.only, 'only', function (id) { return id === 'all' ? '包含多篇貼文' : byId(ps, id).title; }); }
 function vPaste() {
   var ps = onSale();
   if (!S.rows) {
@@ -941,10 +943,16 @@ function vSet() {
     '<label for="nt">取貨時間 <small>不限則無須新增</small></label><div class="wrap">' + s.slots.map(del('slots')).join('') + '</div><div class="row" style="margin-top:8px"><input id="nt" placeholder="例如 晚上" maxlength="20"><button data-a="addSlot" style="white-space:nowrap">加入</button></div>' +
     '<label>宅配</label>' + chips(['沒有', '有'], s.ship ? '有' : '沒有', 'shipOn', function (v) { return v === '有' ? '提供宅配' : '不提供宅配'; }) + (s.ship ? '<div class="wrap" style="flex-wrap:nowrap"><div style="flex:1">' + f('shipFee', '運費', '留空表示另計') + '</div><div style="flex:1">' + f('shipFree', '免運門檻', '無則留空') + '</div></div>' + '<label for="sshipNote">宅配說明 <small>例如付款方式、寄送時間</small></label><textarea id="sshipNote" data-s="shipNote" rows="2" maxlength="200">' + h(s.shipNote) + '</textarea>' : '') +
     '<label for="snotice">公告 <small>選填</small></label><textarea id="snotice" data-s="notice" rows="3" maxlength="200">' + h(s.notice) + '</textarea>' + f('url', '訂購網址 <small>通常留空，由系統自動帶入</small>', h(S.data.url)) +
-    '<p><button class="go wide" data-a="saveSet"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : '儲存設定') + '</button></p><div class="wrap"><button data-a="toShop">查看顧客頁面</button><button data-a="logout">登出</button></div>';
+    '<p><button class="go wide" data-a="saveSet"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : '儲存設定') + '</button></p><button data-a="logout">登出</button>';
 }
 function saveShip(method) { var x = S.ship; act(call('adminSetShip', [S.token, x.code, { method: method, to: x.to, phone: x.phone, addr: x.addr }], 2), function () { S.data.orders.forEach(function (o) { if (o.code === x.code) { o.method = method; ['to', 'phone', 'addr'].forEach(function (k) { o[k] = method === '宅配' ? x[k].trim() : ''; }); S.just[o.code] = o.status; } }); S.ship = null; toast('已儲存'); }); }
-function refresh() { return call('adminData', [S.token], 2).then(function (d) { S.data = d; }); }
+function refresh() { return call('adminData', [S.token], 2).then(function (d) { S.data = d; if (S.only !== 'all' && !byId(onSale(), S.only)) S.only = ''; }); } // 選過的貼文下架後要重選
+// 打開「讀取接龍」時更新貼文清單，其他手機新增或下架的也會跟上
+function sync() { // 只換清單那一塊，不重畫整頁，正在選的截圖才不會不見
+  var key = function () { return S.data ? S.only + onSale().map(function (p) { return p.id + p.title; }).join() : ''; }, was = key();
+  var go = function () { if (S.view !== 'admin' || S.tab !== 'paste' || S.busy || S.rows || key() === was) return; if ($('#which') && S.data) $('#which').innerHTML = vWhich(); else render(); };
+  refresh().then(go, go);
+}
 function setStatus(codes, to, then) { act(call('adminSetStatus', [S.token, codes, to], 2), function () { S.data.orders.forEach(function (o) { if (codes.indexOf(o.code) >= 0) o.status = to; }); if (then) then(); }); }
 function editable(p, copy) { var e = JSON.parse(JSON.stringify(p)); e.photos = e.photos.map(function (id) { return { id: id }; }); e.pic = e.photos.length ? '自己' : '自動'; e.first = e.photos.length ? e.photos[0].id : ''; e.raw = e.made = ''; e.points = e.points || null; if (copy) { e.id = ''; e.deadline = ''; e.on = true; e.items.forEach(function (i) { i.id = ''; }); } return e; }
 
@@ -981,7 +989,7 @@ var A = {
   toAdmin: function () { S.view = 'admin'; S.err = ''; top_(); if (S.token) A.refresh(); }, toShop: function () { S.view = 'shop'; S.err = ''; top_(); loadShop(); },
   login: function () { var pw = $('#pw').value; act(call('adminLogin', [pw]).then(function (t) { S.token = t; return refresh(); }), function () {}); },
   logout: function () { S.token = ''; S.data = null; S.set = null; clearShots(); render(); },
-  tab: function (v) { S.tab = v; S.err = ''; S.edit = S.pub = S.set = S.note = S.ship = null; S.just = {}; S.find = ''; top_(); },
+  tab: function (v) { S.tab = v; S.err = ''; S.edit = S.pub = S.set = S.note = S.ship = null; S.just = {}; S.find = ''; top_(); if (v === 'paste' && !S.rows) sync(); },
   refresh: function () { S.just = {}; act(refresh(), function () {}); }, day: function (v) { S.day = v; S.just = {}; S.find = ''; render(); },
   picked: function (v) { var o = S.data.orders.filter(function (x) { return x.code === v; })[0], back = o.status === '已取貨'; if (!back) S.just[v] = o.status; setStatus([v], back ? S.just[v] || '已到貨' : '已取貨'); },
   void: function (v) { if (arm(v)) setStatus([v], '已取消', function () { toast('已取消'); }); },
@@ -1081,7 +1089,7 @@ function render() {
   var f = document.activeElement, id = f && f.id, at = {}, side = {};
   document.querySelectorAll('.slide').forEach(function (d) { side[d.dataset.s] = d.scrollLeft; });
   document.querySelectorAll('.shot').forEach(function (d) { at[d.dataset.i] = d.scrollTop; });
-  $('#app').innerHTML = S.view === 'admin' ? vAdmin() : S.view === 'done' ? vDone() : vShop();
+  $('#app').innerHTML = S.view === 'admin' ? vAdmin() : vPreview() + (S.view === 'done' ? vDone() : vShop());
   if (id && id !== 'app' && $('#' + id)) $('#' + id).focus({ preventScroll: true });
   document.querySelectorAll('.slide').forEach(function (d) { d.scrollLeft = side[d.dataset.s] || 0; });
   photos(); remake(); bar();

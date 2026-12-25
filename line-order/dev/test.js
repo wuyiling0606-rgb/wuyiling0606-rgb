@@ -93,7 +93,15 @@ const arrive = part('到貨通知與取貨', async ({ p, ev, see, click, tab, sh
 });
 
 const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
-  await login();
+  assert.equal(await p.getByText('返回後台').count(), 0, '顧客不能看到後台按鈕'); await login();
+  // 後台每一頁都能直接到前台，再回到原本那一頁；填到一半的貼文要還在
+  for (const t of ['讀取接龍', '取貨', '設定', '貼文']) {
+    await tab(t); const b = p.getByRole('button', { name: '查看顧客頁面' }); assert.equal(await b.count(), 1); assert((await b.boundingBox()).y < 100, t + ' 頁的前台按鈕要在最上方');
+    await b.click(); await see('新品專區'); if (t === '貼文') await shot('25-preview'); await click('返回後台'); await p.locator('nav button[aria-pressed=true]', { hasText: t }).waitFor(); await p.waitForFunction(() => !S.busy);
+  }
+  await shot('26-admin'); await click('新貼文'); await p.fill('#etitle', '寫到一半'); await click('查看顧客頁面'); await see('新品專區'); await click('返回後台'); await p.waitForFunction(() => !S.busy); assert.equal(await p.inputValue('#etitle'), '寫到一半'); await click('不儲存');
+  // 剛上架的商品，切到前台就要看得到；登出後按鈕要消失
+  await ev(() => { adminSavePost(S.token, { title: '切換測試', desc: '', supply: '預購', mode: '單件', photos: [], items: [{ code: '', name: '', price: 10, unit: '個' }] }); }); await click('查看顧客頁面'); await p.locator('#goods h3', { hasText: '切換測試' }).waitFor(); await click('返回後台'); await tab('設定'); await click('登出'); await click('查看顧客頁面'); await see('新品專區'); assert.equal(await p.getByText('返回後台').count(), 0); await p.reload(); await see('手工蛋糕'); await login();
   // 填到一半被重新載入，草稿要還在
   const paste = t => ev(t => { const x = document.querySelector('#edesc'); x.value = t; x.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); }, t);
   await tab('貼文'); await click('新貼文'); await p.fill('#etitle', '草稿測試'); await p.fill('#edesc', '寫到一半'); await p.reload(); await login(); await click('新貼文'); await see('已載入未完成的草稿');
@@ -155,6 +163,11 @@ const reading = part('讀取接龍', async ({ p, ev, see, click, tab, shot, logi
     await p.setInputFiles('#shots', texts.map((_, i) => ({ name: i + '.png', mimeType: 'image/png', buffer: png }))); await see('核對訂單');
     return ev(() => S.rows.map(r => [r.use ? badRow(r) ? '紅' : '好' : r.dup.slice(0, 4), r.name, r.items.map(i => (i.id ? byId(scope(), i.id).name : '?') + '×' + i.qty).join(), r.date ? +r.date.slice(5, 7) + '/' + +r.date.slice(8) : '', r.time, r.note]));
   };
+  // 貼文清單要連動：別的手機上架的會出現；選過的下架後要重選，不能默默改用全部商品比對
+  const which = () => p.locator('#which button').allInnerTexts(); await tab('讀取接龍'); assert(!(await which()).includes('連動測試'));
+  const nid = await ev(() => adminSavePost(S.token, { title: '連動測試', desc: '', supply: '預購', mode: '單件', photos: [], items: [{ code: '', name: '', price: 10, unit: '個' }] }).data); await tab('貼文'); await tab('讀取接龍'); await p.locator('#which button', { hasText: '連動測試' }).click(); assert.equal(await ev(() => scope().length), 1);
+  await ev(id => { adminSetOn(S.token, id, false); }, nid); await tab('貼文'); await tab('讀取接龍'); await p.waitForFunction(() => !S.only); assert(!(await which()).includes('連動測試')); assert.match(await ev(() => notReady()), /請先選擇留言所屬的貼文/);
+  await tab('貼文'); await tab('讀取接龍'); await ev(() => { window.__same = document.querySelector('#shots'); }); await p.waitForTimeout(300); assert(await ev(() => window.__same.isConnected), '背景更新不能換掉選檔案的欄位');
   await ev(() => { __ocrFail = 1; }); // 第一次被限流，應自動重試
   assert.deepEqual(await read('造型吊飾', ['21:36\n某某團購 (500)\nLINE POINTS 20點直達\n留言 5 回應\nabc 湯圓\nC+1\n10小時前\nwilly\nB+D各1個，共1組\n9小時前\n花花世界 小美\nb+d 各1個\n謝謝\n9小時前\n⭐店長・貼文者\n@abc 湯圓 兩個一組\n6小時前\n說些什麼吧']),
     [['紅', 'abc 湯圓', '造型吊飾 C×1', '', '', ''], ['好', 'willy', '造型吊飾 B×1,造型吊飾 D×1', '', '', ''], ['好', '花花世界 小美', '造型吊飾 B×1,造型吊飾 D×1', '', '', '']]);
