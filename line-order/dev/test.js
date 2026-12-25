@@ -131,12 +131,12 @@ const reading = part('讀接龍', async ({ p, ev, see, click, tab, shot, login, 
     [['紅', 'abc 湯圓', '造型吊飾 C×1', '', '', ''], ['好', 'willy', '造型吊飾 B×1,造型吊飾 D×1', '', '', ''], ['好', '花花世界 小美', '造型吊飾 B×1,造型吊飾 D×1', '', '', '']]);
   assert.equal(await ev(() => Object.keys(__docs).length), 0, '暫存檔沒刪');
   assert(await p.locator('[data-a=import]').isDisabled()); await p.locator('.bad [data-a=skip]').click(); await click('加入訂單（2 筆）'); await see('加入 2 筆');
-  const cake = ['留言 6\n回應\n月小亮\n野生藍莓🫐1個* 6吋\n' + d1 + ' (三) 晚上取貨。\n1\n1天前的11:10\n⭐店長・貼文者\n@月小亮 好的\n1天前的11:27\n林小雲\n原味*1，22/23晚取\n1天前的17:01\n林小雲\n' + d1 + ' (w3)晚取\n1天前的17:02\nmaca\n原味4吋1個，' + d2 + '星期二晚上共修前\n取\n15小時前\n明明\n藍莓4吋一個',
+  const cake = ['留言 6\n回應\n月小亮\n野生藍莓🫐1個* 6吋\n' + d1 + ' (三) 晚上取貨。\n1\n1天前的11:10\n⭐店長・貼文者\n@月小亮 好的\n1天前的11:27\n林小雲\n原味*1，22/23晚取\n1天前的17:01\n林小雲\n' + d1 + ' (w3)晚取\n1天前的17:02\nmika\n原味4吋1個，' + d2 + '星期二晚上共修前\n取\n15小時前\n明明\n藍莓4吋一個',
     '留言 6\n明明\n藍莓4吋一個\n原味 4吋 兩個\n' + d1 + '(三)取\n12小時前\nLin B\n@Amy 小張 @明明 到貨\n2小時前'];
   assert.deepEqual(await read('手工蛋糕', cake), [['好', '月小亮', 'D 野生藍莓 6吋×1', d1, '晚上', ''], ['紅', '林小雲', '?×1', d1, '晚上', ''], ['好', 'mika', 'A 原味 4吋×1', d2, '晚上', '共修前 取'], ['好', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', ''], ['重複出現', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', '']]);
   await see('沒寫清楚'); await shot('8-review'); await p.locator('.bad select[data-k=id]').selectOption({ label: 'B 原味 6吋' }); await click('加入訂單（4 筆）'); await see('加入 4 筆'); await shot('9-pick');
   assert.deepEqual((await read('手工蛋糕', cake)).map(r => r[0]), ['登記過', '登記過', '登記過', '登記過', '重複出現']); // 補過尺寸的那筆也認得
-  assert.equal((await read('手工蛋糕', ['留言 1\nmaca\n原味4吋3個\n1小時前']))[0][0], '好'); await see('這篇已登記過'); // 改數量要提醒
+  assert.equal((await read('手工蛋糕', ['留言 1\nmika\n原味4吋3個\n1小時前']))[0][0], '好'); await see('這篇已登記過'); // 改數量要提醒
   assert.deepEqual(await read('公館紅棗乾', ['留言 3\n大頭\n紅棗2包 枸杞1包\n1小時前\n小強\n我要2包紅棗 不要太甜\n1小時前\n安安\n+2\n剛剛']), [['好', '大頭', 'A 紅棗×2,B 枸杞×1', '', '', ''], ['好', '小強', 'A 紅棗×2', '', '', '不要太甜'], ['紅', '安安', '?×2', '', '', '']]);
   // 宅配要認得；預購寫的日期只能放備註，不能當成取貨日
   assert.deepEqual(await read('公館紅棗乾', ['留言 2\n阿珠\n紅棗2包 宅配\n1小時前\n阿水\n紅棗1包 ' + d1 + '拿\n1小時前']), [['好', '阿珠', 'A 紅棗×2', '', '', ''], ['好', '阿水', 'A 紅棗×1', '', '', '客人寫 ' + d1 + ' 拿']]);
