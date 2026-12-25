@@ -236,13 +236,14 @@ function vFoot(s) {
 // 新品專區：上架 7 天內、還沒收單的，新的在前
 var FRESH = 7;
 function isNew(p) { return !p.closed && p.since > new Date(Date.now() + 8 * 36e5 - FRESH * 864e5).toISOString().slice(0, 10); }
-function lowPrice(p) { return p.mode === '成組' ? money(p.setPrice) + '／' + p.setSize + ' 個' : money(Math.min.apply(null, p.items.map(function (i) { return i.price; }))) + (p.items.length > 1 ? ' 起' : ''); }
+function lowPrice(p) { var l = p.items.map(function (i) { return i.price; }), m = Math.min.apply(null, l); return p.mode === '成組' ? money(p.setPrice) + '／' + p.setSize + ' 個' : money(m) + (Math.max.apply(null, l) > m ? ' 起' : ''); } // 各款式同價就不寫「起」
 function vFresh(posts) {
   var l = posts.filter(isNew).reverse().slice(0, 8);
   return l.length ? '<h2 class="new">新品專區</h2><div class="slide heroes" data-s="fresh">' + l.map(function (p) { var id = p.hero || p.photos[0], t = copyOf(p)[0]; return '<button class="fresh" data-a="onePost" data-v="' + p.id + '">' + (id ? '<img alt="" data-ph="' + h(id) + '">' : '') + '<span><b>' + h(p.title) + '</b>' + (t ? '<em>' + h(t) + '</em>' : '') + '<span class="row" style="padding:0"><i>' + lowPrice(p) + '</i><u>選購</u></span></span></button>'; }).join('') + '</div>' : '';
 }
+// 新的在前，和 LINE 記事本一樣；分類的順序維持不變，免得每次上架都換位置
 function vItems() {
-  var all = S.shop.posts, one = byId(all, S.post), l = one ? [one] : pickBy(all, S.q, S.qCat).sort(function (a, b) { return a.closed - b.closed; }), zone = !one && !S.q.trim() && !S.qCat ? cats(all) : [];
+  var all = S.shop.posts, one = byId(all, S.post), l = one ? [one] : pickBy(all, S.q, S.qCat).reverse().sort(function (a, b) { return a.closed - b.closed; }), zone = !one && !S.q.trim() && !S.qCat ? cats(all) : [];
   if (all.length && !l.length) return '<p>查無符合的商品，請更換關鍵字或分類。</p>';
   return zone.length > 1 ? zone.map(function (c) { var its = l.filter(function (p) { return catOf(p) === c; }); return '<h2>' + h(c) + '</h2>' + its.map(vItem).join(''); }).join('') : l.map(vItem).join('');
 }
