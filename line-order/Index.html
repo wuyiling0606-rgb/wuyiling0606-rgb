@@ -42,8 +42,11 @@ details{margin:12px 0}summary{cursor:pointer;padding:8px 0}
 .bad{border-color:var(--red);border-width:2px}
 ol{padding-left:1.4em}
 .ok{color:var(--go)}.nowrap{white-space:nowrap}.item{border-top:1px solid var(--line);padding:10px 0}.item:first-child{border-top:0}
-#goods .card{margin:10px 0}.prod{display:flex;gap:12px;padding:10px}.prod>div{flex:1;min-width:0;display:flex;flex-direction:column}.prod h3{font-size:17px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.prod .price{font-size:18px;padding:0 8px}.prod p{margin:4px 0}.prod .row{align-items:flex-start}.prod .act{align-items:center;margin-top:auto}.more{margin:0 10px 10px}
-.look{flex:none;padding:0;border:0;border-radius:10px;overflow:hidden;width:96px;height:112px;position:relative}.look .thumb{display:block;width:100%;height:100%;border-radius:0;object-position:center}.look span{position:absolute;right:0;bottom:0;background:#1c2823cc;color:#fff;font-size:13px;line-height:1;padding:5px 7px;border-radius:8px 0 0 0}.look .new{left:0;top:0;right:auto;bottom:auto;background:var(--red);border-radius:0 0 8px 0}
+#goods .card{margin:10px 0}.prod{display:flex;gap:12px;padding:10px}.prod>div{flex:1;min-width:0;display:flex;flex-direction:column}.prod h3{font-size:17px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.prod .price{font-size:18px;padding:0 8px}.prod p{margin:4px 0}.prod .row{align-items:flex-start}.prod .act{align-items:center;margin-top:auto;flex-wrap:wrap;gap:4px 8px}.prod .act>:last-child{margin-left:auto}.prod .act p{margin:0;line-height:1.5}
+.prod .step{gap:4px}.prod .step button{width:44px}.prod .step b{min-width:28px}
+.tease{position:relative;cursor:pointer;font-size:15px;line-height:1.45;margin:4px 0}.prod .tease p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.tease button{position:absolute;right:0;bottom:0;min-height:0;padding:0 0 0 28px;border:0;border-radius:0;font-weight:700;line-height:1.45;color:var(--go);background:linear-gradient(90deg,#fff0,var(--card) 24px)}.more{margin:0 10px 10px}
+.look{flex:none;padding:0;border:0;border-radius:10px;overflow:hidden;width:72px;height:90px;position:relative}.look .thumb{display:block;width:100%;height:100%;border-radius:0;object-position:center}.look span{position:absolute;right:0;bottom:0;background:#1c2823cc;color:#fff;font-size:12px;line-height:1;padding:4px 6px;border-radius:8px 0 0 0}.look .new{left:0;top:0;right:auto;bottom:auto;background:var(--red);border-radius:0 0 8px 0}
+#buy{scroll-margin-top:12px}
 .slide{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px;overscroll-behavior-x:contain}.slide::-webkit-scrollbar{display:none}.slide>*{flex:none}
 .fresh{width:116px;padding:0;overflow:hidden;text-align:left;position:relative;display:block}.fresh .thumb{display:block;width:100%;height:116px;border-radius:0;object-position:center}.fresh b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.35;height:2.7em;margin:6px 8px 2px}.fresh i{display:block;font-style:normal;font-weight:800;color:var(--red);margin:0 8px 6px}
 dialog{border:0;border-radius:14px;padding:12px;width:min(640px,96vw);max-height:94vh;overflow:auto;background:var(--card);color:var(--ink)}dialog::backdrop{background:#000a}dialog .row{position:sticky;top:0;background:var(--card);padding-bottom:10px}dialog .photo{height:auto;margin-bottom:10px}
@@ -205,17 +208,20 @@ function vItems() {
   return zone.length > 1 ? zone.map(function (c) { return '<h2>' + h(c) + '</h2>' + l.filter(function (p) { return catOf(p) === c; }).map(vItem).join(''); }).join('') : l.map(vItem).join('');
 }
 function opened(k) { return S.open[k] == null ? !!S.post : S.open[k]; } // 從連結開到單一商品時，介紹和款式直接展開
+// 列表露出文案開頭，跳過只有符號的裝飾行，以及和品名一樣的那一行
+function tease(p) { return p.desc.split('\n').filter(function (l) { return /[\p{L}\p{N}]/u.test(l) && flat(l) !== flat(p.title); }).join(' ').trim(); }
 function vItem(p) {
   var x = cart().filter(function (c) { return c.p === p; })[0], many = p.items.length > 1, set = p.mode === '成組', one = p.items[0], k = 'k' + p.id, show = opened(k), picked = x ? x.lines.reduce(function (a, l) { return a + l.qty; }, 0) : 0;
   var bulk = function (it) { return it.bulkQty ? ' <b class="danger" style="white-space:nowrap">' + it.bulkQty + ' ' + h(it.unit) + ' ' + money(it.bulkPrice) + '</b>' : ''; }, unit = function (it) { return '<span class="price">' + money(it.price) + '<small> ／' + h(it.unit) + '</small></span>'; };
   var left = function (it) { return it.left ? '剩 ' + it.left : ''; };
   var step = function (it) { var n = S.cart[it.id] || 0; return it.left === 0 ? '<b>已額滿</b>' : '<span class="step"><button data-a="dec" data-v="' + it.id + '" aria-label="減少 ' + h(label(p, it)) + '"' + (n ? '' : ' disabled') + '>−</button><b>' + n + '</b><button data-a="inc" data-v="' + it.id + '" aria-label="增加 ' + h(label(p, it)) + '"' + (it.left !== null && n >= it.left || n >= 999 ? ' disabled' : '') + '>＋</button></span>'; };
-  var info = [many ? '' : left(one), p.deadline && !p.closed ? when(p.deadline) + ' 收單' : ''].filter(String).join('・');
+  var text = tease(p), open = text.length > 40 && opened(p.id), info = [many ? '' : left(one), p.deadline && !p.closed ? when(p.deadline) + ' 收單' : ''].filter(String).join('・');
   return '<section class="card" id="c' + p.id + '"><div class="prod">' + (p.photos.length ? '<button class="look" data-a="zoom" data-v="' + p.id + '" aria-label="放大圖片：' + h(p.title) + '">' + thumb(p) + (isNew(p) ? '<span class="new">新品</span>' : '') + '<span>' + (p.photos.length > 1 ? p.photos.length + ' 張' : '放大') + '</span></button>' : '') +
-    '<div><div class="row"><h3>' + h(p.title) + '</h3>' + supplyTag(p) + '</div><p>' + (many ? '<span class="price">' + lowPrice(p) + '</span>' : unit(one) + bulk(one)) + '</p>' + (info ? '<p class="mute">' + info + '</p>' : '') +
-    '<div class="row act">' + (p.desc ? '<button class="link" style="padding:6px 8px 6px 0" data-a="more" data-v="' + p.id + '" aria-expanded="' + opened(p.id) + '" aria-label="' + (opened(p.id) ? '收起' : '查看') + '介紹：' + h(p.title) + '">' + (opened(p.id) ? '收起' : '介紹') + '</button>' : '<span></span>') +
+    '<div><div class="row"><h3>' + h(p.title) + '</h3>' + supplyTag(p) + '</div>' +
+    (!text || open ? '' : text.length > 40 ? '<div class="tease" data-a="more" data-v="' + p.id + '"><p>' + h(text) + '</p><button data-a="more" data-v="' + p.id + '" aria-expanded="false" aria-label="看更多介紹：' + h(p.title) + '">看更多</button></div>' : '<div class="tease" style="cursor:auto">' + h(text) + '</div>') + (info ? '<p class="mute">' + info + '</p>' : '') +
+    '<div class="row act"><p>' + (many ? '<span class="price">' + lowPrice(p) + '</span>' : unit(one) + bulk(one)) + '</p>' +
     (p.closed ? '<b>已收單</b>' : many ? '<button data-a="more" data-v="' + k + '" aria-expanded="' + show + '" aria-label="選擇款式：' + h(p.title) + '">' + (picked ? '<b class="ok">已選 ' + picked + ' 件</b>' : show ? '收起款式' : '選擇款式') + '</button>' : step(one)) + '</div></div></div>' +
-    (p.desc && opened(p.id) || many && show && !p.closed || x && x.c.short ? '<div class="more">' + (p.desc && opened(p.id) ? '<p class="pre">' + h(p.desc) + '</p>' : '') +
+    (open || many && show && !p.closed || x && x.c.short ? '<div class="more">' + (open ? '<p class="pre">' + h(p.desc) + '</p><button class="link" style="padding-left:0" data-a="more" data-v="' + p.id + '" aria-expanded="true" aria-label="收起介紹：' + h(p.title) + '">收起</button>' : '') +
       (many && show && !p.closed ? p.items.map(function (it) { return '<div class="row item"><div><b>' + h([it.code, it.name].filter(String).join(' ')) + '</b>' + (set ? '' : '<br><span class="nowrap">' + unit(it) + '</span>' + bulk(it)) + (left(it) ? ' <span class="mute">' + left(it) + '</span>' : '') + '</div>' + step(it) + '</div>'; }).join('') : '') +
       (x && x.c.short ? '<p class="danger"><b>尚差 ' + x.c.short + ' 個即可成組</b></p>' : '') + '</div>' : '') + '</section>';
 }
@@ -753,7 +759,7 @@ function vEdit() {
         (set ? '' : '<div class="wrap" style="flex-wrap:nowrap;margin-top:8px">' + g(i, 'price', '價格', n) + g(i, 'unit', '單位（個）', 'maxlength="6"') + '</div>') +
         '<details' + (it.limit !== '' || it.bulkQty !== '' ? ' open' : '') + '><summary>' + (set ? '限量' : '多件優惠、限量') + '</summary>' + (set ? '' : '<div class="wrap" style="flex-wrap:nowrap">' + g(i, 'bulkQty', '優惠件數', n) + g(i, 'bulkPrice', '優惠總價', n) + '</div>') + '<p>' + g(i, 'limit', '限量件數，不限請留空', n) + '</p></details></div>';
     }).join('') + '<button data-a="addKind">＋ 新增款式</button>' +
-    '<h2>2. 貼上文案</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="請貼上 GPT 撰寫的完整文案">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
+    '<h2>2. 貼上文案</h2><label for="edesc">文案 <small>品名後的前三行會顯示於商品列表</small></label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="請貼上 GPT 撰寫的完整文案">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
     f('title', '標題 <small>自動帶入文案第一行，可修改</small>', 'maxlength="60"') +
     f('cat', '商品分類 <small>選填，方便顧客尋找</small>', 'maxlength="10" placeholder="點選下方分類，或自行輸入"') + '<p></p>' + chips(cats(S.data.posts).filter(function (c) { return c !== '其他'; }).concat('食品', '保健品', '日用品', '寵物用品').filter(function (c, i, l) { return l.indexOf(c) === i; }), e.cat, 'cat') +
     '<h2>3. 海報</h2>' + chips(['自動', '自己'], e.pic, 'pic', function (v) { return v === '自動' ? '上傳照片，自動製作海報' : '使用已完成的海報'; }) +
@@ -976,15 +982,16 @@ var A = {
   reload: function () { S.err = ''; render(); loadShop(); }, more: function (v) { S.open[v] = !opened(v); render(); },
   zoom: function (v) {
     var p = byId(S.shop.posts, v), d = $('#zoom');
-    d.innerHTML = '<div class="row"><b>' + h(p.title) + '</b><button data-a="unzoom">關閉</button></div>' + p.photos.map(function (id, i) { return '<img class="photo" alt="' + h(p.title) + ' 圖 ' + (i + 1) + '" data-ph="' + h(id) + '">'; }).join('');
+    d.innerHTML = '<div class="row"><b>' + h(p.title) + '</b><button data-a="unzoom">關閉</button></div>' + p.photos.map(function (id, i) { return '<img class="photo" alt="' + h(p.title) + ' 圖 ' + (i + 1) + '" data-ph="' + h(id) + '">'; }).join('') + (p.desc ? '<p class="pre">' + h(p.desc) + '</p>' : '');
     d.showModal(); d.scrollTop = 0; photos();
   }, unzoom: function () { $('#zoom').close(); },
-  mine: function () { S.open.mine = !S.open.mine; render(); }, onePost: function (v) { S.back = scrollY; S.post = v; top_(); }, toBuy: function () { $('#buy').scrollIntoView(); bar(); },
+  mine: function () { S.open.mine = !S.open.mine; render(); }, onePost: function (v) { S.back = scrollY; S.post = v; top_(); }, toBuy: function () { bar.at = Date.now(); $('#buy').scrollIntoView(); bar(); },
   qCat: function (v) { S.qCat = v === '全部' ? '' : v; render(); toList(); }, gqCat: function (v) { S.gqCat = v === '全部' ? '' : v; render(); }, allPosts: function () { S.post = ''; render(); scrollTo(0, S.back || 0); S.back = 0; },
   inc: function (v) { change(v, 1); }, dec: function (v) { change(v, -1); },
   method: function (v) { S.form.method = v; S.req = null; render(); },
   date: function (v) { S.form.date = v; S.req = null; render(); }, time: function (v) { S.form.time = v; S.req = null; render(); },
-  send: send, back: function () { S.view = 'shop'; top_(); },
+  send: function () { if (Date.now() - (bar.at || 0) > 600) send(); }, // 剛按過「下一步」的瞬間不算，避免連點直接送出
+  back: function () { S.view = 'shop'; top_(); },
   cancel: function (v) { if (arm(v)) act(call('cancelOrder', [v]), function () { save('mine', load('mine', []).filter(function (o) { return o.code !== v; })); toast('已取消'); loadShop(); }); },
   toAdmin: function () { S.view = 'admin'; S.err = ''; top_(); if (S.token) A.refresh(); }, toShop: function () { S.view = 'shop'; S.err = ''; top_(); loadShop(); },
   login: function () { var pw = $('#pw').value; act(call('adminLogin', [pw]).then(function (t) { S.token = t; return refresh(); }), function () {}); },
@@ -1048,11 +1055,14 @@ var A = {
   // 選了日期或打了時間卻忘記按「加入」時，儲存時一併帶入
   saveSet: function () { var t = $('#nt').value; A.addDate(); $('#nt').value = t; A.addSlot(); act(call('adminSaveSettings', [S.token, S.set], 2).then(refresh), function () { S.set = null; toast('已儲存'); }); }
 };
-document.addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v); else if (e.target.id === 'zoom') A.unzoom(); });
+document.addEventListener('compositionstart', function () { typing = true; });
+document.addEventListener('compositionend', function (e) { typing = false; e.target.dispatchEvent(new Event('input', { bubbles: true })); if (render.wait) { render.wait = false; render(); } });
+document.addEventListener('focusout', function () { setTimeout(typed, 0); });
+document.addEventListener('click', function (e) { typed(); var b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v); else if (e.target.id === 'zoom') A.unzoom(); });
 document.addEventListener('scroll', function () { clearTimeout(photos.t); photos.t = setTimeout(photos, 120); bar(); }, { passive: true, capture: true });
 document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'pw' && !S.busy) A.login(); });
 document.addEventListener('input', function (e) {
-  var t = e.target, d = t.dataset;
+  var t = e.target, d = t.dataset; if (typing && /^(find|q|gq|pq)$/.test(d.f)) return; // 選字中先不搜尋
   if (d.f === 'find') { S.find = t.value; $('#list').innerHTML = vList(); }
   else if (d.f === 'q') { S.q = t.value; $('#goods').innerHTML = vItems(); photos(); toList(); }
   else if (d.f === 'gq') { S.gq = t.value; $('#plist').innerHTML = vPosts(); photos(); }
@@ -1084,13 +1094,17 @@ document.addEventListener('paste', function (e) { // 電腦上可以直接 Ctrl+
   var fs = e.clipboardData && e.clipboardData.files;
   if (S.view === 'admin' && S.data && S.tab === 'paste' && !S.rows && !S.busy && fs && fs.length) { e.preventDefault(); pickShots(fs); }
 });
+// 注音等輸入法選字時先不重畫，等選完字再更新，字才不會被打斷
+var typing = false;
+function typed() { if (!typing) return; typing = false; if (render.wait) { render.wait = false; render(); } }
 function render() {
+  if (typing) { render.wait = true; return; }
   draft();
-  var f = document.activeElement, id = f && f.id, at = {}, side = {};
+  var f = document.activeElement, id = f && f.id, from = f && 'value' in f ? f.selectionStart : null, to = from == null ? null : f.selectionEnd, at = {}, side = {};
   document.querySelectorAll('.slide').forEach(function (d) { side[d.dataset.s] = d.scrollLeft; });
   document.querySelectorAll('.shot').forEach(function (d) { at[d.dataset.i] = d.scrollTop; });
   $('#app').innerHTML = S.view === 'admin' ? vAdmin() : vPreview() + (S.view === 'done' ? vDone() : vShop());
-  if (id && id !== 'app' && $('#' + id)) $('#' + id).focus({ preventScroll: true });
+  if (id && id !== 'app' && $('#' + id)) { $('#' + id).focus({ preventScroll: true }); if (from != null && $('#' + id).selectionStart != null) $('#' + id).setSelectionRange(from, to); } // 游標留在原位
   document.querySelectorAll('.slide').forEach(function (d) { d.scrollLeft = side[d.dataset.s] || 0; });
   photos(); remake(); bar();
   document.querySelectorAll('.shot').forEach(function (d) { d.scrollTop = at[d.dataset.i] || 0; });

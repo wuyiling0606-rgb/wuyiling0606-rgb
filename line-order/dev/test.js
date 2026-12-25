@@ -14,20 +14,23 @@ const part = (name, body) => async b => {
   catch (e) { console.error('失敗：' + name + '\n' + e.stack.slice(0, 1800), errs); return false; } finally { await p.close(); }
 };
 const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
-  await shot('1-shop'); const kinds = t => p.getByLabel('選擇款式：' + t).click(), pay = async () => { if (await p.locator('[data-a=toBuy]').count()) await click('下一步：確認明細'); await click('送出登記'); };
+  await shot('1-shop'); const kinds = t => p.getByLabel('選擇款式：' + t).click(), pay = async () => { if (await p.locator('[data-a=toBuy]').count()) { await click('下一步：確認明細'); await p.waitForTimeout(650); } await click('送出登記'); };
   // 一項一列、用小圖，點了才看整張海報；新品專區只放 7 天內上架的
-  const hs = await p.locator('#goods section').evaluateAll(l => l.map(x => x.offsetHeight)); assert(hs.every(n => n <= 140), '商品列太高：' + hs); assert.equal(await p.locator('#goods .photo').count(), 0);
+  const hs = await p.locator('#goods section').evaluateAll(l => l.map(x => x.offsetHeight)); assert(hs.every(n => n <= 170), '商品列太高：' + hs); assert.equal(await p.locator('#goods .photo').count(), 0);
   assert.deepEqual(await p.locator('.fresh b').allInnerTexts(), ['造型吊飾', '亞麻蔓越莓歐包']); assert.deepEqual(await p.locator('.fresh i').allInnerTexts(), ['$250／2 個', '$120']);
   assert.deepEqual(await ev(() => [6, 7].map(n => isNew({ since: Utilities.formatDate(new Date(Date.now() - n * 864e5), TZ, 'yyyy-MM-dd') }))), [true, false]);
   await p.locator('.fresh').first().click(); assert.equal(await p.locator('#goods section').count(), 1); await see('四款'); await p.getByLabel('增加 造型吊飾 B').waitFor(); await click('查看全部商品');
-  await p.getByLabel('放大圖片：公館紅棗乾').click(); await p.waitForFunction(() => { const i = document.querySelector('#zoom .photo'); return document.querySelector('#zoom').open && i && i.clientWidth > 300 && i.naturalWidth > 700; }); await shot('23-zoom'); await click('關閉'); assert(!await ev(() => document.querySelector('#zoom').open));
-  await p.getByLabel('查看介紹：亞麻蔓越莓歐包').click(); await see('亞麻籽與蔓越莓'); await p.getByLabel('收起介紹：亞麻蔓越莓歐包').click(); await kinds('公館紅棗乾');
+  await p.getByLabel('放大圖片：公館紅棗乾').click(); await p.waitForFunction(() => { const i = document.querySelector('#zoom .photo'); return document.querySelector('#zoom').open && i && i.clientWidth > 300 && i.naturalWidth > 700; }); assert.match(await p.innerText('#zoom'), /煮茶煲湯也很方便[\s\S]*開封後請冷藏/); await shot('23-zoom'); await click('關閉'); assert(!await ev(() => document.querySelector('#zoom').open));
+  // 列表直接露出文案開頭，長的才有「看更多」；放大海報時附完整文案
+  assert.match(await p.locator('section', { hasText: '亞麻' }).locator('.tease').innerText(), /^外皮酥脆/); await see('回烤 5 分鐘'); await p.getByLabel('看更多介紹：亞麻蔓越莓歐包').click(); assert.equal(await p.locator('section .pre').innerText(), '外皮酥脆、內裡濕潤，每一口都吃得到蔓越莓。\n\n・300g\n・加入亞麻籽，回烤 5 分鐘風味更佳'); await p.getByLabel('收起介紹：亞麻蔓越莓歐包').click(); assert.equal(await p.locator('section .pre').count(), 0);
+  assert.equal(await p.locator('section', { hasText: '造型吊飾' }).getByText('看更多').count(), 0); assert.deepEqual(await ev(() => ['🌿🌿\n紅棗\n很甜', '———\n很甜\n・600g', ''].map(d => tease({ title: '紅棗', desc: d }))), ['很甜', '很甜 ・600g', '']);
+  await kinds('公館紅棗乾');
   for (let i = 0; i < 3; i++) await p.getByLabel('增加 紅棗').click();
   await see('共 $470');
   assert.equal(await p.getByLabel('增加 造型吊飾 B').count(), 0); await kinds('造型吊飾'); await p.getByLabel('增加 造型吊飾 B').click(); assert(await p.locator('[data-a=send]').isDisabled()); await see('尚差 1 個即可成組');
   await p.getByLabel('增加 造型吊飾 D').click(); await see('共 $720');
   // 還沒看到明細時，按鈕先帶過去，不會直接送出
-  await ev(() => { scrollTo(0, 0); bar(); }); await click('下一步：確認明細'); await p.waitForFunction(() => { const y = document.querySelector('#buy').getBoundingClientRect().top; return y >= 0 && y < innerHeight - 200; }); await click('送出登記'); await see('請填寫姓名'); await shot('24-buy'); await p.fill('#name', '=小紅'); await see('訂購明細'); await see('數量 3（含多件優惠）'); await pay(); await see('登記完成'); await see('$470'); await shot('2-done');
+  await ev(() => { scrollTo(0, 0); bar(); }); await p.locator('.bar button').dblclick(); assert.equal(await ev(() => S.err + S.busy), 'false', '連點兩下不能直接送出'); await p.waitForTimeout(650); await p.waitForFunction(() => { const y = document.querySelector('#buy').getBoundingClientRect().top; return y >= 0 && y < innerHeight - 200; }); await click('送出登記'); await see('請填寫姓名'); await shot('24-buy'); await p.fill('#name', '=小紅'); await see('訂購明細'); await see('數量 3（含多件優惠）'); await pay(); await see('登記完成'); await see('$470'); await shot('2-done');
   assert.deepEqual(await ev(() => orderRows_().filter(r => r['姓名'] === '=小紅').map(r => [r['商品'], r['數量'], r['小計']])), [['紅棗', 3, 470], ['造型吊飾 B', 1, 125], ['造型吊飾 D', 1, 125]]);
   await click('返回商品頁'); await click('我的登記紀錄（2 筆）'); await click('取消此筆登記'); await click('再按一次'); await see('已取消');
   assert.equal(await ev(() => orderRows_().filter(r => r['狀態'] === '已取消').length), 1);
@@ -35,6 +38,10 @@ const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, cli
   // ---- 搜尋、分類：打字不能失去游標，購物車要保留；沒有分類就不顯示分類列
   const list = () => p.locator('#goods section h3').allInnerTexts();
   await p.getByLabel('增加 亞麻蔓越莓歐包').click(); await p.locator('#q').pressSequentially('藍莓'); assert.deepEqual(await list(), ['手工蛋糕']); assert.equal(await ev(() => document.activeElement.id), 'q'); await see('共 $120'); await shot('20-search');
+  // 打字中畫面更新：游標留在原位；注音選字時不重畫、不搜尋，選完才更新
+  await p.fill('#q', '手蛋糕'); await ev(() => { document.querySelector('#q').setSelectionRange(1, 1); render(); }); await p.keyboard.type('工'); assert.equal(await p.inputValue('#q'), '手工蛋糕'); assert.deepEqual(await list(), ['手工蛋糕']);
+  await p.fill('#q', ''); const ime = await ev(() => { const q = document.querySelector('#q'), n = () => document.querySelectorAll('#goods section').length, go = (t, v) => { if (v != null) q.value = v; q.dispatchEvent(t === 'input' ? new InputEvent('input', { bubbles: true }) : new CompositionEvent(t, { bubbles: true })); }; q.focus(); go('compositionstart'); go('input', 'ㄌㄢ'); render(); const a = [n(), q.isConnected]; go('input', '藍莓'); go('compositionend'); return a.concat(n(), document.querySelector('#q').value, typing); });
+  assert.deepEqual(ime, [4, true, 1, '藍莓', false]);
   await p.fill('#q', '紅棗 夾鏈'); assert.deepEqual(await list(), ['公館紅棗乾']); await p.fill('#q', '不存在的'); await see('查無符合的商品'); await p.fill('#q', '');
   assert.deepEqual(await p.locator('#goods h2').allInnerTexts(), ['食品', '日用品']); await p.locator('[data-a=qCat]', { hasText: '日用品' }).click(); assert.deepEqual(await list(), ['造型吊飾']); await p.locator('[data-a=qCat]', { hasText: '全部' }).click(); assert.equal((await list()).length, 4);
   assert.deepEqual(await ev(() => [cats([{ cat: '' }, {}]), cats([{ cat: '食品' }, { cat: '' }])]), [[], ['食品', '其他']]);
