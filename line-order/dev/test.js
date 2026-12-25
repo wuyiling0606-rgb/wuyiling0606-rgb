@@ -53,8 +53,13 @@ const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, cli
 const arrive = part('到貨通知與取貨', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
   await login(); await shot('3-posts');
   await p.locator('.card', { hasText: '公館紅棗乾' }).locator('[data-a=notice]').click(); await see('還沒通知 4 筆');
-  await p.locator('.tick', { hasText: '阿宏' }).locator('input').uncheck(); await click('到貨了，產生通知（3 筆）'); await see('已標記到貨'); await shot('4-notice');
-  assert.match(await p.innerText('#msg'), /【公館紅棗乾】到貨了\n@小魚 @Mei 林\n可以來拿囉[\s\S]*@小晴\n宅配的會盡快寄出/); await see('還沒通知 1 筆');
+  // 到貨不夠：紅棗登記 5 包只到 2 包，先登記的先拿，通知裡交代還要等的人
+  await p.locator('summary', { hasText: '到貨數量不夠' }).click(); await p.getByLabel('紅棗 到幾個').fill('2'); await p.getByLabel('紅棗 到幾個').blur(); await p.waitForFunction(() => S.note.short); await shot('19-short');
+  assert.deepEqual(await ev(() => live().filter(o => o.post === S.note.id && o.status === '已登記').map(o => [o.name, !S.note.no[o.code]])), [['小魚', true], ['阿宏', false], ['Mei 林', true], ['小晴', false]]);
+  await p.getByLabel('紅棗 到幾個').fill(''); await p.getByLabel('紅棗 到幾個').blur(); await p.waitForFunction(() => !S.note.short); assert.equal(await p.locator('.tick input:checked').count(), 4);
+  await p.getByLabel('紅棗 到幾個').fill('4'); await p.getByLabel('紅棗 到幾個').blur(); await see('分完剩 1'); // 小晴要 2 包，剩 1 包不夠
+  await p.locator('.tick', { hasText: '阿宏' }).locator('input').uncheck(); await p.locator('.tick', { hasText: '小晴' }).locator('input').check(); await see('分完剩 0'); await click('到貨了，產生通知（3 筆）'); await see('已標記到貨'); await shot('4-notice');
+  assert.match(await p.innerText('#msg'), /【公館紅棗乾】到貨了\n@小魚 @Mei 林\n可以來拿囉[\s\S]*@小晴\n宅配的會盡快寄出\n\n這批數量不夠，照登記先後先給前面的。\n@阿宏\n要再等一下/); await see('還沒通知 1 筆');
   await tab('取貨'); await see('可拿的共 $300'); await shot('5-pick');
   await p.locator('.card', { hasText: '小魚' }).locator('[data-a=picked]').click(); await see('已拿 ✓');
   await p.fill('#find', '阿宏'); await see('還沒到貨'); assert.equal(await p.locator('#list h3').count(), 1);
@@ -82,6 +87,9 @@ const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, 
   const take = (t, title) => ev(([t, title]) => { const e = { title, desc: t }; takeCopy(e); return [e.title, e.desc, dropTitle(e)]; }, [t, title]);
   assert.deepEqual(await take('冬天想喝熱的？\n這包很香。', ''), ['冬天想喝熱的？', '冬天想喝熱的？\n這包很香。', '這包很香。']); // 改了標題，第一行不能跟著不見
   assert.deepEqual(await take('冬天想喝熱的？\n這包很香。', '黑糖薑茶'), ['黑糖薑茶', '冬天想喝熱的？\n這包很香。', '冬天想喝熱的？\n這包很香。']);
+  // GPT 常見的開場白、結尾客套話、引用和跳脫符號；自己寫的句子不能被刪
+  assert.deepEqual(await take('當然可以！以下是適合 LINE 團購的版本：\n\n> **黑糖薑茶**\n> 暖暖喝一杯\n\n### 特色\n- 台灣黑糖\n- 單包 \\*30g\\*\n\n---\n\n如果你需要，我也可以幫你改成更活潑的版本！', ''), ['黑糖薑茶', '黑糖薑茶\n暖暖喝一杯\n\n特色\n・台灣黑糖\n・單包 *30g*', '暖暖喝一杯\n\n特色\n・台灣黑糖\n・單包 *30g*']);
+  assert.deepEqual((await take('黑糖薑茶\n如果你怕冷，這包很適合。\n需要的話留言 +1', ''))[1], '黑糖薑茶\n如果你怕冷，這包很適合。\n需要的話留言 +1');
   assert.deepEqual(await take('只有一行', ''), ['', '只有一行', '只有一行']); assert.deepEqual((await take('這是我最推的一款\n很好用', ''))[1], '這是我最推的一款\n很好用');
   await p.fill('#etitle', '測試組合'); await click('加一個款式'); await p.locator('[data-k=name]').nth(0).fill('原味'); await p.locator('[data-k=name]').nth(1).fill('抹茶');
   await p.setInputFiles('#file', [1, 2].map(i => ({ name: i + '.png', mimeType: 'image/png', buffer: png }))); await p.getByAltText('圖 2').waitFor(); await shot('6-edit');
@@ -119,13 +127,13 @@ const reading = part('讀接龍', async ({ p, ev, see, click, tab, shot, login, 
     return ev(() => S.rows.map(r => [r.use ? badRow(r) ? '紅' : '好' : r.dup.slice(0, 4), r.name, r.items.map(i => (i.id ? byId(scope(), i.id).name : '?') + '×' + i.qty).join(), r.date ? +r.date.slice(5, 7) + '/' + +r.date.slice(8) : '', r.time, r.note]));
   };
   await ev(() => { __ocrFail = 1; }); // 第一次被限流，應自動重試
-  assert.deepEqual(await read('造型吊飾', ['21:36\n某某團購 (500)\nLINE POINTS 20點直達\n留言 5 回應\nabc 丸子\nC+1\n10小時前\nwilly\nB+D各1個，共1組\n9小時前\n花花世界 小美\nb+d 各1個\n謝謝\n9小時前\n⭐店長・貼文者\n@abc 丸子 兩個一組\n6小時前\n說些什麼吧']),
-    [['紅', 'abc 丸子', '造型吊飾 C×1', '', '', ''], ['好', 'willy', '造型吊飾 B×1,造型吊飾 D×1', '', '', ''], ['好', '花花世界 小美', '造型吊飾 B×1,造型吊飾 D×1', '', '', '']]);
+  assert.deepEqual(await read('造型吊飾', ['21:36\n某某團購 (500)\nLINE POINTS 20點直達\n留言 5 回應\nabc 湯圓\nC+1\n10小時前\nwilly\nB+D各1個，共1組\n9小時前\n花花世界 小美\nb+d 各1個\n謝謝\n9小時前\n⭐店長・貼文者\n@abc 湯圓 兩個一組\n6小時前\n說些什麼吧']),
+    [['紅', 'abc 湯圓', '造型吊飾 C×1', '', '', ''], ['好', 'willy', '造型吊飾 B×1,造型吊飾 D×1', '', '', ''], ['好', '花花世界 小美', '造型吊飾 B×1,造型吊飾 D×1', '', '', '']]);
   assert.equal(await ev(() => Object.keys(__docs).length), 0, '暫存檔沒刪');
   assert(await p.locator('[data-a=import]').isDisabled()); await p.locator('.bad [data-a=skip]').click(); await click('加入訂單（2 筆）'); await see('加入 2 筆');
   const cake = ['留言 6\n回應\n月小亮\n野生藍莓🫐1個* 6吋\n' + d1 + ' (三) 晚上取貨。\n1\n1天前的11:10\n⭐店長・貼文者\n@月小亮 好的\n1天前的11:27\n林小雲\n原味*1，22/23晚取\n1天前的17:01\n林小雲\n' + d1 + ' (w3)晚取\n1天前的17:02\nmaca\n原味4吋1個，' + d2 + '星期二晚上共修前\n取\n15小時前\n明明\n藍莓4吋一個',
     '留言 6\n明明\n藍莓4吋一個\n原味 4吋 兩個\n' + d1 + '(三)取\n12小時前\nLin B\n@Amy 小張 @明明 到貨\n2小時前'];
-  assert.deepEqual(await read('手工蛋糕', cake), [['好', '月小亮', 'D 野生藍莓 6吋×1', d1, '晚上', ''], ['紅', '林小雲', '?×1', d1, '晚上', ''], ['好', 'maca', 'A 原味 4吋×1', d2, '晚上', '共修前 取'], ['好', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', ''], ['重複出現', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', '']]);
+  assert.deepEqual(await read('手工蛋糕', cake), [['好', '月小亮', 'D 野生藍莓 6吋×1', d1, '晚上', ''], ['紅', '林小雲', '?×1', d1, '晚上', ''], ['好', 'mika', 'A 原味 4吋×1', d2, '晚上', '共修前 取'], ['好', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', ''], ['重複出現', '明明', 'C 野生藍莓 4吋×1,A 原味 4吋×2', d1, '', '']]);
   await see('沒寫清楚'); await shot('8-review'); await p.locator('.bad select[data-k=id]').selectOption({ label: 'B 原味 6吋' }); await click('加入訂單（4 筆）'); await see('加入 4 筆'); await shot('9-pick');
   assert.deepEqual((await read('手工蛋糕', cake)).map(r => r[0]), ['登記過', '登記過', '登記過', '登記過', '重複出現']); // 補過尺寸的那筆也認得
   assert.equal((await read('手工蛋糕', ['留言 1\nmaca\n原味4吋3個\n1小時前']))[0][0], '好'); await see('這篇已登記過'); // 改數量要提醒
@@ -134,8 +142,19 @@ const reading = part('讀接龍', async ({ p, ev, see, click, tab, shot, login, 
   assert.deepEqual(await read('公館紅棗乾', ['留言 2\n阿珠\n紅棗2包 宅配\n1小時前\n阿水\n紅棗1包 ' + d1 + '拿\n1小時前']), [['好', '阿珠', 'A 紅棗×2', '', '', ''], ['好', '阿水', 'A 紅棗×1', '', '', '客人寫 ' + d1 + ' 拿']]);
   assert.deepEqual(await ev(() => S.rows.map(r => r.method)), ['宅配', '自取']); await see('補地址'); await shot('14-review2'); await click('加入訂單（2 筆）'); await see('加入 2 筆');
   await p.fill('#find', '阿珠'); await see('還沒有收件地址'); assert.deepEqual(await ev(() => orderRows_().slice(-2).map(r => [r['取貨方式'], r['取貨日期'], r['狀態']])), [['宅配', '', '已登記'], ['自取', '', '已登記']]);
+  // 電腦版記事本：上面有海報字、沒有「留言」標題、寫尺寸、時間寫「前天」
+  await ev(() => { const v = adminSavePost(S.token, { title: '護膝', desc: '', supply: '預購', mode: '單件', setSize: 2, setPrice: '', photos: [], items: ['S', 'M', 'L', 'LL'].map((n, i) => ({ code: 'ABCD'[i], name: n, price: 100, unit: '個', limit: '', bulkQty: '', bulkPrice: '' })) }); if (!v.ok) throw new Error(v.error); }); await ev(() => refresh().then(render));
+  const pc = '護膝\n一般/M號 34~37cm\n較大/L號 37~40cm\n+4\n4\n12月22日 上午 10:25\nkiki 圓仔\nM,2個\n12月22日 下午 12:28\nwenwen\nL+2。\n前天 下午 5:20\n小青\nS、M各1\n前天 下午 6:20\n小編\n@kiki 圓仔 @wenwen 到貨\n前天 下午 8:18\n請寫下您的留言\n貼文';
+  assert.deepEqual((await read('護膝', [pc])).map(r => r.slice(0, 3)), [['好', 'kiki 圓仔', 'B M×2'], ['好', 'wenwen', 'C L×2'], ['好', '小青', 'A S×1,B M×1']]);
+  assert.deepEqual((await read('護膝', ['留言 6\n甲\nLL\n1小時前\n乙\nM+1 取消\n1小時前\n丙\nM+1\n1小時前\n丙\n改成3個\n1小時前\n丁\n取消\n1小時前\n戊\nL+1\n1小時前\n戊\n取消\n剛剛'])).map(r => r.slice(0, 3)),
+    [['好', '甲', 'D LL×1'], ['紅', '乙', 'B M×1'], ['好', '丙', 'B M×3'], ['寫取消，', '丁', ''], ['紅', '戊', 'C L×1']]); await see('後來又留言「取消」'); await shot('18-cancel');
+  await p.locator('.bad [data-a=okRow]').first().click(); assert.equal(await p.locator('.bad').count(), 1); await p.locator('.bad [data-a=skip]').click(); await click('加入訂單（3 筆）'); await see('加入 3 筆');
+  assert.deepEqual((await read('護膝', ['留言 2\n甲\n取消\n剛剛\n丙\n改M+1\n剛剛'])).map(r => r.slice(0, 3)), [['紅', '甲', ''], ['紅', '丙', 'B M×1']]); await see('客人要取消。請到取貨頁取消'); await see('客人要改數量');
+  // 其他常見寫法
+  const many = await ev(() => { const it = scope(), al = names(it), f = t => { const r = parseLine(t, it, [], al); return r.items.map(i => (i.id ? byId(it, i.id).name.split(' ')[1] : '?') + i.qty).join() + (r.stop ? '!' : ''); }; return ['m號+1', '2L', 'M加二', 'M一打', 'SM各1', 'M x2, L x1', '都+1', '改M+2', 'M+1 改 M+3', 'M+1 M+1'].map(f); });
+  assert.deepEqual(many, ['M1', 'L2', 'M2', 'M12', 'S1,M1', 'M2,L1', 'S1,M1,L1,LL1', 'M2', 'M3', 'M2']);
   // 貼文字（編號接龍）
-  await tab('讀接龍'); await p.locator('[data-a=only]', { hasText: '歐包' }).click(); await p.locator('summary').click(); await p.fill('#raw', '歐包開團\n1. 阿美 +2\n2. 阿國 歐包3 ' + d1 + '\n3.'); await click('整理'); await see('核對一下');
+  await tab('讀接龍'); await click('全部重來'); await p.locator('[data-a=only]', { hasText: '歐包' }).click(); await p.locator('summary').click(); await p.fill('#raw', '歐包開團\n1. 阿美 +2\n2. 阿國 歐包3 ' + d1 + '\n3.'); await click('整理'); await see('核對一下');
   assert.deepEqual(await ev(() => S.rows.map(r => [r.name, r.items[0].qty])), [['阿美', 2], ['阿國', 3]]);
   // 試玩版的示範截圖
   await click('全部重來'); await click('用示範截圖'); await see('核對一下'); await shot('10-demo');

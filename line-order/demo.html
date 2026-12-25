@@ -850,24 +850,38 @@ var N = '(\\d{1,3}|[一二兩三四五六七八九十])', TAKE = '(?:\\s*(?:來|
 var WEEK = '(?:\\s*\\(\\s*(?:週|周|星期|禮拜|w)?\\s*[一二三四五六日天1-7]\\s*\\)|\\s*(?:週|周|星期|禮拜|w)\\s*[一二三四五六日天1-7])?';
 var POLITE = /我(?:還|也|想)?要|[還也]要|我訂|麻煩您?|謝謝您?|感謝您?|感恩|幫我|好的/g;
 var SIZE = /(\d+(?:\.\d+)?)\s*(吋|寸|cm|公分|kg|公斤|g|公克|克|ml|cc)(?![a-z])/gi;
+var ALL = new RegExp('(?:([兩三四五六])\\s*[款種樣]|每\\s*[款種樣]|全部|都|各)\\s*(?:都|各|要)*\\s*[+x×X*]?\\s*' + N);
 function num(x) { return CN[x] || Number(x); }
-function norm(s) { return s.normalize('NFKC').replace(/十(?=\d)/g, '+').replace(/寸/g, '吋').replace(/\s+/g, ' ').trim(); } // 讀圖常把「＋1」看成「十1」
+var LETTER = /(^|[^A-Za-z0-9])(\d?X{0,3}[SL]|LL|M|F)(?![A-Za-z0-9])/g; // 衣服、護具的尺寸
+function norm(s) {
+  return s.normalize('NFKC').replace(/十(?=\d)/g, '+') // 讀圖常把「＋1」看成「十1」
+    .replace(/寸/g, '吋').replace(/(\d)\s*(?:"|”|′′|'')/g, '$1吋 ').replace(/([一二兩三四五六七八九十])\s*(?=吋)/g, function (a, x) { return CN[x]; })
+    .replace(/(^|[^參增外])加\s*(\d{1,3}|[一二兩三四五六七八九十])/g, function (a, p, x) { return p + '+' + num(x); })
+    .replace(/(\d{1,2}|[半一二兩三四五六])\s*打(?![\u3400-\u9fff])/g, function (a, x) { return (x === '半' ? 6 : num(x) * 12) + '個'; })
+    .replace(/\s+/g, ' ').trim();
+}
 function tight(s) { return norm(s).replace(/\s/g, '').toLowerCase(); }
 function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 function units(items) {
-  var u = '個|條|份|盒|包|袋|顆|片|罐|瓶|組|斤|塊|杯|入|隻|串'.split('|');
+  var u = '個|條|份|盒|包|袋|顆|片|罐|瓶|組|斤|塊|杯|入|隻|串|雙|件|套|對|支'.split('|');
   items.forEach(function (p) { if (p.unit && u.indexOf(p.unit) < 0) u.push(esc(p.unit)); });
   return '(?:' + u.join('|') + ')';
 }
 // 品名的每一段字都能當簡稱（「藍莓」→「野生藍莓 6吋」）；同時符合好幾樣時，候選全部留著，再看尺寸決定
 function names(items) {
-  var map = {}, out = [];
+  var map = {}, size = {}, out = [];
   items.forEach(function (p) {
     norm(p.alias).replace(SIZE, ' ').split(/[^\u3400-\u9fffA-Za-z]+/).forEach(function (w) {
       for (var i = 0; i < w.length; i++) for (var j = i + 2; j <= w.length; j++) (map[w.slice(i, j)] = map[w.slice(i, j)] || {})[p.id] = 1;
       if (w.length === 1 && /[\u3400-\u9fff]/.test(w) && tight(p.alias) === w) (map[w] = map[w] || {})[p.id] = 1;
     });
+    norm(p.alias).toUpperCase().replace(LETTER, function (a, b, z) { (size[z] = size[z] || {})[p.id] = 1; return b; });
     if (p.code) out.push({ a: p.code, ids: [p.id], re: new RegExp('(^|[^A-Za-z])' + p.code + '(?![A-Za-z])', 'i') });
+  });
+  Object.keys(size).forEach(function (z) {
+    var same = out.filter(function (x) { return x.a === z; })[0], ids = Object.keys(size[z]);
+    if (same) ids.forEach(function (id) { if (same.ids.indexOf(id) < 0) same.ids.push(id); }); // 和代號撞名就請店家選
+    else out.push({ a: z, ids: ids, re: new RegExp('(^|[^A-Za-z' + (/^\d/.test(z) ? '0-9' : '') + '])' + z + '(?![A-Za-z])', 'i') });
   });
   Object.keys(map).forEach(function (a) { out.push({ a: a, ids: Object.keys(map[a]), gap: new RegExp(a.split('').join('\\s*'), 'g') }); });
   return out.sort(function (x, y) { return y.a.length - x.a.length; });
@@ -875,14 +889,18 @@ function names(items) {
 function tidy(line, al) { // 讀圖有時會在中文字之間多出空格，把品名黏回來
   var s = norm(line);
   if (/[\u3400-\u9fff] [\u3400-\u9fff]/.test(s)) al.forEach(function (x) { if (x.gap && x.a.length > 1) s = s.replace(x.gap, x.a); });
-  return s;
+  // 「AB各1」「AABB」：每個字母都是代號才拆開
+  return s.replace(/(^|[^A-Za-z])([A-Za-z]{2,6})(?=\s*各)|^()([A-Z]{2,6})(?=\s*(?:$|[,、]|\d{1,2}\/|[\d一二兩三四五六]+\s*組))/g, function (all, a, b, c, d) {
+    var w = b || d; if (al.some(function (x) { return x.re && x.a === w.toUpperCase(); })) return all;
+    return w.toUpperCase().split('').every(function (k) { return al.some(function (x) { return x.re && x.a === k; }); }) ? (a || '') + w.split('').join(' ') : all;
+  });
 }
 function spot(s, al) { // 找最左邊、最長的品名或代號
   var best = null;
   al.forEach(function (x) {
     var i = s.indexOf(x.a);
     if (x.re) { var m = s.match(x.re); i = m ? m.index + m[1].length : -1; }
-    if (i >= 0 && (!best || i < best.i || i === best.i && x.a.length > best.n)) best = { i: i, n: x.a.length, ids: x.ids, a: x.a };
+    if (i >= 0 && (!best || i < best.i || i === best.i && x.a.length > best.n)) best = { i: i, n: x.a.length, ids: x.ids, a: x.a, code: !!x.re };
   });
   return best;
 }
@@ -894,27 +912,39 @@ function realDate(m, d) { // 只收今天起 90 天內的日期
   }
   return '';
 }
+var NOPE = /取消|不要了|不用了|不訂了/, SOON = /今天|明天|後天|大後天/;
+function nextDay(ok) { for (var k = 0; k < 31; k++) { var d = new Date(Date.parse(S.data.today + 'T00:00:00Z') + k * 864e5); if (ok(d)) return d.toISOString().slice(0, 10); } return ''; }
 function parseLine(line, items, dates, al) {
-  var r = { name: '', date: '', time: '', note: '', items: [], warn: '', when: '', method: '自取' }, m, U = units(items);
+  var r = { name: '', date: '', time: '', note: '', items: [], warn: '', when: '', hint: '', stop: '', method: '自取' }, m, U = units(items), PICK = '\\s*(?:來|去|再)?(?:拿|自?取貨?|領)', groups = 0;
   var s = tidy(line, al).replace(/^\d{1,3}\s*[.、):]\s*(?!\d)/, '').replace(/\$\s*[\d,]+|\d+\s*元/g, ' ').replace(new RegExp('[,、]?\\s*共\\s*' + N + '\\s*' + U, 'g'), ' ');
+  // 取消、改數量：不能照一般訂單加進去
+  if (NOPE.test(s)) { r.cancel = true; r.stop = '客人寫「' + s.match(NOPE)[0] + '」，請確認。'; s = s.replace(new RegExp(NOPE.source, 'g'), ' '); }
+  var at = s.search(/更正|修改|改/), later = at < 0 ? '' : s.slice(at).replace(/^(?:更正|修改|改)(?:成|為|訂|要|拿)?\s*:?/, '');
+  if (later && (spot(later, al) || new RegExp('[+x×X*]\\s*\\d|' + N + '\\s*' + U).test(later))) {
+    var head = s.slice(0, at), h0 = spot(head, al), only = head.search(new RegExp('[+x×X*]\\s*\\d|' + N + '\\s*' + U));
+    r.change = true; s = (h0 && !/^\s*(?:[+x×X*]|\d)/.test(later) ? head.slice(0, h0.i) : h0 ? head.replace(/[+x×X*]\s*\d{1,3}/g, ' ') : only >= 0 ? head.slice(0, only) : head) + ' ' + later; // 只看改了之後的
+  }
   // 日期、時間
   if ((m = s.match(new RegExp('(\\d{1,2})\\s*(?:\\/|月)\\s*(\\d{1,2})\\s*[日號]?' + WEEK + TAKE, 'i')))) {
     r.date = realDate(+m[1], +m[2]); if (!r.date) r.when = '日期「' + m[1] + '/' + m[2] + '」不對，請確認';
     s = s.replace(m[0], ' ');
   } else if ((m = s.match(new RegExp('(?:週|周|星期|禮拜)([一二三四五六日天])' + TAKE)))) {
     var w = '日一二三四五六'.indexOf(m[1].replace('天', '日')), hit = dates.filter(function (d) { return new Date(d + 'T00:00:00').getDay() === w; });
-    if (hit.length === 1) { r.date = hit[0]; s = s.replace(m[0], ' '); } // 對不到就留在備註
+    if (hit.length === 1) { r.date = hit[0]; s = s.replace(m[0], ' '); }
+    else if (!dates.length && new RegExp(PICK + '$').test(m[0])) { r.date = nextDay(function (d) { return d.getUTCDay() === w; }); r.hint = '客人寫「' + m[0].trim() + '」，先當 ' + day(r.date) + '，請確認'; s = s.replace(m[0], ' '); } // 其他的留在備註
   } else if ((m = s.match(new RegExp('(\\d{1,2})\\s*[號日]' + TAKE))) && (hit = dates.filter(function (d) { return +d.slice(8) === +m[1]; })).length === 1) { r.date = hit[0]; s = s.replace(m[0], ' '); }
+  else if (!dates.length && (m = s.match(new RegExp('(\\d{1,2})\\s*[號日]' + PICK))) && (hit = nextDay(function (d) { return d.getUTCDate() === +m[1]; }))) { r.date = hit; r.hint = '客人寫「' + m[0].trim() + '」，先當 ' + day(hit) + '，請確認'; s = s.replace(m[0], ' '); }
+  else if ((m = s.match(SOON))) r.when = '客人寫「' + m[0] + '」，請看留言時間再選日期'; // 不知道是哪天寫的，不猜
   if ((m = s.match(new RegExp('((?:上午|早上|中午|下午|傍晚|晚上)\\s*(?:\\d{1,2}(?::\\d\\d|點半?))?|\\d{1,2}(?::\\d\\d|點半?))' + TAKE))) || (m = s.match(/([早午晚])\s*(?:拿|自?取貨?|領)/))) { r.time = { '早': '早上', '午': '中午', '晚': '晚上' }[m[1]] || m[1].trim(); s = s.replace(m[0], ' '); }
   if ((m = s.match(/(?:要|用|改)?(?:宅配|宅急便|黑貓|郵寄|寄送|店到店|幫寄|用寄的)(?:到府|到家)?/))) { r.method = '宅配'; s = s.replace(m[0], ' '); }
-  s = s.replace(/(^|[^A-Za-z])([A-Za-z]{2,6})(?=\s*各)/g, function (all, a, b) { return b.toUpperCase().split('').every(function (c) { return al.some(function (x) { return x.re && x.a === c; }); }) ? a + b.split('').join(' ') : all; });
+  if (items.length && items[0].set && spot(s, al) && (m = s.match(new RegExp(N + '\\s*組')))) { groups = num(m[1]); s = s.replace(m[0], ' '); }
   // 切成「空隙、品名、空隙、品名、空隙」
   var gaps = [], hits = [], rest = s, b;
   while ((b = spot(rest, al)) && hits.length < 40) {
     var before = rest.slice(0, b.i), last = hits[hits.length - 1], both = last && b.ids.filter(function (x) { return last.ids.indexOf(x) >= 0; });
     rest = rest.slice(b.i + b.n);
-    if (last && both.length && !/\d/.test(before) && !new RegExp(N + '\\s*' + U).test(before)) { last.ids = both; last.a += b.a; } // 「藍莓 蛋糕」是同一樣
-    else { gaps.push(before); hits.push({ ids: b.ids, a: b.a, qty: 0 }); }
+    if (last && both.length && !(last.code && b.code) && !/\d/.test(before) && !new RegExp(N + '\\s*' + U).test(before)) { last.ids = both; last.a += b.a; } // 「藍莓 蛋糕」是同一樣
+    else { gaps.push(before); hits.push({ ids: b.ids, a: b.a, code: b.code, qty: 0 }); }
   }
   gaps.push(rest);
   hits.forEach(function (x, k) {
@@ -923,6 +953,11 @@ function parseLine(line, items, dates, al) {
       var fit = x.ids.filter(function (id) { var z = sizes(byId(items, id).alias); return z.length && z.every(function (t) { return sizes(gaps[g]).indexOf(t) >= 0; }); });
       if (fit.length) x.ids = fit; return fit.length;
     });
+    if (x.ids.length > 1 && x.code) [[k, /([\u3400-\u9fff])\s*$/], [k + 1, /^\s*([\u3400-\u9fff])(?!\s*\d*\s*$)/]].some(function (g) {
+      var c = gaps[g[0]].match(g[1]), fit = c ? x.ids.filter(function (id) { return byId(items, id).alias.indexOf(c[1]) >= 0; }) : [];
+      if (!fit.length || fit.length === x.ids.length) return false;
+      x.ids = fit; gaps[g[0]] = gaps[g[0]].replace(c[0], ' '); return true;
+    });
     if (x.ids.length > 1) { var full = x.ids.filter(function (id) { return tight(byId(items, id).alias) === tight(x.a); }); if (full.length === 1) x.ids = full; }
     gaps[k + 1] = gaps[k + 1].replace(SIZE, ' '); gaps[k] = gaps[k].replace(SIZE, ' ');
     var pre = gaps[k].match(new RegExp(N + '\\s*' + U + '\\s*$')) || gaps[k].match(/(\d{1,3})\s*$/), post, each;
@@ -930,6 +965,7 @@ function parseLine(line, items, dates, al) {
     else if ((each = gaps[k + 1].match(new RegExp('^\\s*各\\s*' + N + '?\\s*' + U + '?')))) {
       hits.slice(0, k + 1).forEach(function (y) { if (!y.qty) y.qty = each[1] ? num(each[1]) : 1; }); gaps[k + 1] = gaps[k + 1].slice(each[0].length);
     } else if ((post = gaps[k + 1].match(new RegExp('^[^\\u3400-\\u9fffA-Za-z\\d]*?[x×X*+:]?\\s*(?:(\\d{1,3})\\s*' + U + '?|([一二兩三四五六七八九十])\\s*' + U + ')')))) { x.qty = num(post[1] || post[2]); gaps[k + 1] = gaps[k + 1].slice(post[0].length); }
+    else if ((post = gaps[k + 1].match(/^\s*[\u3400-\u9fff]{1,4}\s*[x×X*+]\s*(\d{1,3})/))) { x.qty = num(post[1]); gaps[k + 1] = gaps[k + 1].slice(post[0].length); } // 「紅棗乾+2」，品名後面多了字
   });
   hits.forEach(function (x) {
     if (!x.qty) { var k = hits.indexOf(x) + 1, far = gaps[k].match(new RegExp(N + '\\s*' + U)); if (far) { x.qty = num(far[1]); gaps[k] = gaps[k].replace(far[0], ' '); } } // 中間夾了讀錯的表情符號
@@ -938,13 +974,22 @@ function parseLine(line, items, dates, al) {
     if (!x.qty) { x.qty = 1; r.warn = r.warn || '沒寫數量，先當 1'; }
     if (same) same.qty += x.qty; else r.items.push({ id: id, qty: x.qty });
   });
+  var sum = r.items.reduce(function (a, i) { return a + i.qty; }, 0);
+  if (groups && sum === items[0].set) { r.items.forEach(function (i) { i.qty *= groups; }); } // 「A+B 兩組」
+  if (items.length && items[0].set && sum % items[0].set === 0 && /^沒寫數量/.test(r.warn)) r.warn = '';
   s = gaps.join(' ');
+  if (!hits.length && (m = s.match(ALL)) && items.length > 1) { // 「各一」「都+1」
+    var kinds = m[1] && CN[m[1]];
+    var lone = !/[\u3400-\u9fffA-Za-z0-9]/.test(s.slice(0, m.index).replace(POLITE, '').replace(/我/g, ''));
+    if (S.only !== 'all' && (lone || !/^各/.test(m[0])) && (!kinds || kinds === items.length)) { items.forEach(function (i) { r.items.push({ id: i.id, qty: num(m[2]) }); }); r.warn = '客人寫「' + m[0].trim() + '」，當成每一款都要，請確認'; s = s.replace(m[0], ' '); hits.push(m); }
+  }
+  if (!hits.length && /[+x×X*]\s*\d{1,3}\s*[+x×X*]\s*\d/.test(s)) r.stop = '寫了兩次數量，請確認是幾個。';
   if (!hits.length && ((m = s.match(/[+x×X*]\s*(\d{1,3})/)) || (m = s.match(new RegExp(N + '\\s*' + U))))) { // 只寫「+2」
     r.items.push({ id: items.length === 1 ? items[0].id : '', qty: num(m[1]) }); s = s.replace(m[0], ' ');
     if (items.length > 1) r.ask = '只寫數量，請選是哪一種。';
   }
   s = s.replace(new RegExp('(^|\\s)' + U + '(?=\\s|$)', 'g'), ' ').replace(POLITE, ' ');
-  var parts = s.replace(/[^\u3400-\u9fffA-Za-z0-9@_.-]/g, ' ').trim().split(/\s+/).filter(function (x) { return /[\u3400-\u9fffA-Za-z0-9]/.test(x); });
+  var parts = s.replace(/[^\u3400-\u9fffA-Za-z0-9@_.-]/g, ' ').trim().split(/\s+/).filter(function (x) { return /[\u3400-\u9fffA-Za-z0-9]/.test(x) && !/^(?:[要留都各款種改訂號碼]|尺[寸吋碼])$/.test(x); });
   r.name = parts.shift() || ''; r.note = parts.join(' ');
   return r;
 }
@@ -959,26 +1004,31 @@ function splitText(text, skipped) {
 // 截圖：記事本留言（名字一行、內容一行以上、時間一行），或群組裡的編號接龍
 function splitShot(text, items, al, skipped) {
   var U = units(items), QTY = new RegExp('[+x×X*]\\s*\\d{1,3}(?![\\d:\\/])|' + N + '\\s*' + U), NUM = /^(\d{1,3})\s*[.、),]\s*(?!\d)/;
-  var starts = function (l) { l = l.replace(POLITE, '').trim(); var b = spot(l, al); return /^[\d+x×*,、(\-]|^(?:週|周|星期|禮拜|上午|早上|中午|下午|傍晚|晚上)/.test(l) || !!b && b.i === 0; };
+  var starts = function (l) { l = l.replace(POLITE, '').trim(); var b = spot(l, al); return NOPE.test(l) && l.length < 16 || ALL.test(l) && l.search(ALL) === 0 || /^[改\d+x×*,、(\-]|^(?:週|周|星期|禮拜|上午|早上|中午|下午|傍晚|晚上)/.test(l) || !!b && b.i === 0; };
   var pickup = function (l) { var m = l.match(/(?:^|[^\d.\/])(\d{1,2})\s*[\/月]\s*(\d{1,2})/), d = m && realDate(+m[1], +m[2]); return !!d && (d > S.data.today || /[取拿領]/.test(l)); };
   var isTime = function (l) { // 留言時間不會在未來，所以未來的取貨日不算
     if (pickup(l)) return false;
     if (/\d\s*(?:秒|分鐘|小時|天|週|個月)前/.test(l) && l.length < 16) return true;
-    var hit = 0, rest = l.replace(/(?:\d{4}\s*[.\/年-]\s*)?\d{1,2}\s*[.\/月-]\s*\d{1,2}\s*日?|\d{1,2}:\d{2}(?::\d{2})?|昨天|今天|剛剛/g, function () { hit++; return ''; })
+    var hit = 0, rest = l.replace(/(?:\d{4}\s*[.\/年-]\s*)?\d{1,2}\s*[.\/月-]\s*\d{1,2}\s*日?|\d{1,2}:\d{2}(?::\d{2})?|大?前天|昨天|今天|剛剛/g, function () { hit++; return ''; })
       .replace(/\([一二三四五六日]\)|上午|下午|[AP]M|讚|回覆|已編輯|編輯|已讀|\d+/gi, '').replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
     return hit > 0 && rest.length <= 1;
   };
-  var noise = /^(?:.{0,2}讚.{0,4}|回覆|回應|分享|相簿|記事本|貼文|已讀.*|LINE|LTE|[45]G.*|\d{1,3}%?|返回|全部|更多|顯示更多.*|查看.*|輸入.*|說些什麼.*|[^\u3400-\u9fffA-Za-z0-9]+)$/i;
-  var post = /^【|】|https?:|^(?:收單|取貨|時間|地點|登記方式|成分|保存方式|售價|說明|規格|容量|產地)\s*:|^例\)|限量|\$\s*[\d,]+\s*\//;
+  var noise = /^(?:.{0,2}讚.{0,4}|回覆|回應|分享|相簿|記事本|貼文|已讀.*|LINE|LTE|[45]G.*|\d{1,3}%?|返回|全部|更多|顯示更多.*|查看.*|輸入.*|請寫下.*|說些什麼.*|[^\u3400-\u9fffA-Za-z0-9]+)$/i;
+  var post = /\d\s*[~-]\s*\d+\s*(?:cm|公分|kg|公斤)|^【|】|https?:|^(?:收單|取貨|時間|地點|登記方式|成分|保存方式|售價|說明|規格|容量|產地)\s*:|^例\)|限量|\$\s*[\d,]+\s*\//;
   // 店家自己的回覆：「@某某 到貨」「兩個一組」，不是訂單
-  var reply = function (l) { return /^@/.test(l) && !/[+x×*]\s*\d/.test(l) || new RegExp(N + '\\s*' + U + '?\\s*一\\s*組').test(l) || /到貨|缺貨|售完/.test(l) && !QTY.test(l); };
+  var reply = function (l) { return /^@/.test(l) && !/[+x×*]\s*\d/.test(l) || new RegExp(N + '\\s*' + U + '?\\s*一\\s*組').test(l) && !spot(l, al) || /到貨|缺貨|售完/.test(l) && !QTY.test(l); };
   var lines = text.split(/\r?\n/).map(function (l) { return tidy(l, al); }).filter(String), top = -1;
   lines.forEach(function (l, i) { if (/^留言\s*\d{0,4}(?:\s*回應)?$/.test(l)) top = i; }); // 留言區以上是貼文本身，不看
+  // 電腦版沒有「留言」標題：海報下面是留言數、貼文時間，再來才是留言
+  var t0 = -1; lines.some(function (l, i) { if (i > top && isTime(l)) { t0 = i; return true; } return false; });
+  if (top < 0 && t0 > 2 && /^[^\u3400-\u9fff+*:\/]{0,6}$/.test(lines[t0 - 1]) && /\d/.test(lines[t0 - 1])) { top = t0; lines.slice(0, t0 - 1).forEach(function (l) { skipped.push(l); }); }
+  // 只賣一款時，有人只寫「1」
+  if (items.length === 1) lines.forEach(function (l, i) { if (i > top + 1 && /^\d{1,2}$/.test(l) && +l && i + 1 < lines.length && isTime(lines[i + 1]) && !isTime(lines[i - 1]) && !QTY.test(lines[i - 1])) lines[i] = '+' + l; });
   var bare = function (l) { return l.replace(NUM, ''); };
   var L = lines.slice(top + 1).map(function (l) {
     var b = bare(l), named = !!spot(b, al);
     var k = isTime(l) ? 'T' : noise.test(l) || !l.replace(POLITE, '').replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '') ? 'N' : /貼文者$/.test(l) ? 'S' : post.test(l) ? 'P' : reply(l) ? 'R'
-      : QTY.test(b) || named && /\d/.test(b) || pickup(l) ? 'O' : named ? 'A' : 'X';
+      : QTY.test(b) || named && /\d/.test(b) || pickup(l) || NOPE.test(b) && b.length < 16 || items.length > 1 && ALL.test(b) && b.length < 12 ? 'O' : named ? 'A' : 'X';
     return { l: l, k: k, n: NUM.test(l) ? +l.match(NUM)[1] : 0 };
   }).filter(function (x) { if (x.k === 'P') skipped.push(x.l); return x.k !== 'N' && x.k !== 'P'; });
   var out = [], cur = null, open = function (name, raw, n) { cur = { name: name, raw: raw, n: n || 0 }; out.push(cur); };
@@ -1033,6 +1083,20 @@ function addRows(i) {
     if (e.name) { r.note = [r.name, r.note].filter(String).join(' '); r.name = cleanName(e.name); }
     r.raw = (e.name ? e.name + '／' : '') + e.raw; r.n = e.n; r.shot = i; r.dup = '';
     var mine = r.name ? S.rows.filter(function (o) { return o.dup !== '重複出現' && who(o.name) === who(r.name); }) : [], prev = mine[mine.length - 1];
+    if (r.cancel && !r.items.length) { // 只寫「取消」
+      if (prev && prev.use) { prev.stop = '後來又留言「取消」，請確認要不要這筆。'; prev.raw += ' ⏎ ' + e.raw; return; }
+      var had = S.data.orders.filter(function (o) { return o.status !== '已取消' && who(o.name) === who(r.name) && r.name && o.items.some(function (x) { return byId(items, x.id); }); });
+      if (had.length) r.stop = '客人要取消。請到取貨頁取消「' + had.map(function (o) { return itemsText(o.items); }).join('；') + '」，再按「不要這筆」。';
+      else r.dup = '寫取消，沒有登記過';
+      r.use = !r.dup; S.rows.push(r); return;
+    }
+    if (r.change && r.items.length && prev && prev.use) { // 後面那則說要改，就改前一筆
+      if (r.items.length === 1 && !r.items[0].id && prev.items.length === 1) { r.items[0].id = prev.items[0].id; r.ask = prev.ask; } // 「M+1」之後只說「改成3個」
+      if (r.items.every(function (x) { return x.id && byId(prev.items.map(function (y) { return { id: y.id }; }), x.id); })) r.items.forEach(function (x) { prev.items.forEach(function (y) { if (y.id === x.id) y.qty = x.qty; }); });
+      else { prev.items = r.items; prev.ask = r.ask; }
+      if (r.date) prev.date = r.date;
+      prev.raw += ' ⏎ ' + e.raw; checkOld(prev); prev.warn = prev.warn || '客人後來改了數量，請對一下'; return;
+    }
     // 同一人補一則「12/23 晚取」：把日期補回前一筆
     if (prev && !r.items.length && (r.date || r.time || r.method === '宅配')) {
       if (r.method === '宅配') prev.method = '宅配';
@@ -1046,11 +1110,11 @@ function addRows(i) {
       if (r.items.length > twin.items.length) { twin.items = r.items; twin.raw = r.raw; twin.warn = r.warn; twin.when = r.when; }
       twin.date = twin.date || r.date; twin.time = twin.time || r.time; twin.note = twin.note || r.note; checkOld(twin);
       r.dup = '重複出現'; r.use = false;
-    } else { checkOld(r); if (r.use && prev) r.warn = r.warn || '這個名字出現不只一次，請確認不是同一筆'; }
+    } else { checkOld(r); if (r.use && prev) r.warn = r.warn || '這個名字出現不只一次，請確認不是同一筆'; if (r.use && r.change) { if (/已登記過/.test(r.warn)) { r.stop = '客人要改數量。' + r.warn; r.warn = ''; } else r.warn = r.warn || '客人寫「改」，但沒看到原本那則'; } }
     S.rows.push(r);
   });
   // 預購不能指定日期：客人寫的日期留在備註，不當成取貨日
-  S.rows.forEach(function (r) { if (r.date && !stockRow(r)) { r.note = [r.note, '客人寫 ' + day(r.date).split('（')[0] + ' 拿'].filter(String).join(' '); r.date = ''; } if (!stockRow(r)) r.when = ''; });
+  S.rows.forEach(function (r) { if (r.date && !stockRow(r)) { r.note = [r.note, '客人寫 ' + day(r.date).split('（')[0] + ' 拿'].filter(String).join(' '); r.date = ''; } if (!stockRow(r)) r.when = r.hint = ''; });
 }
 function stockRow(r) { var id = r.items.map(function (i) { return i.id; }).filter(String)[0], p = id ? postOf(id) : onSale().length === 1 ? onSale()[0] : byId(S.data.posts, S.only); return !p || p.supply === '現貨'; }
 // 和已經登記的訂單比對。同一篇貼文、同一人、同樣內容＝登記過
@@ -1077,7 +1141,7 @@ function postOf(id) { return S.data.posts.filter(function (p) { return byId(p.it
 function scope() { // 這次要對照的款式；代號 A、B、C 每篇貼文都會重複，所以只在選定一篇時才認
   var ps = onSale(), one = ps.length === 1 ? ps[0] : byId(ps, S.only), out = [];
   (one ? [one] : ps).forEach(function (p) { p.items.forEach(function (it) {
-    out.push({ id: it.id, name: (it.code && it.name ? it.code + ' ' : '') + label(p, it), unit: it.unit, code: one ? it.code : '', alias: p.items.length === 1 ? it.name + ' ' + p.title : it.name || (one ? '' : p.title) });
+    out.push({ id: it.id, name: (it.code && it.name ? it.code + ' ' : '') + label(p, it), unit: it.unit, code: one ? it.code : '', set: p.mode === '成組' ? Number(p.setSize) : 0, alias: p.items.length === 1 ? it.name + ' ' + p.title : it.name || (one ? '' : p.title) });
   }); });
   return out;
 }
@@ -1127,7 +1191,7 @@ function rowShort(r) { // 成組賣的，數量有沒有湊滿
   Object.keys(m).forEach(function (k) { var c = cost(m[k].p, m[k].l); if (c.short) msg = m[k].p.setSize + ' 個一組，還差 ' + c.short + ' 個。請先問客人再改數量。'; });
   return msg;
 }
-function badRow(r) { return !r.name.trim() || !r.items.length || r.items.some(function (i) { return !i.id || !(i.qty >= 1 && i.qty % 1 === 0); }) || !!rowShort(r); }
+function badRow(r) { return !r.name.trim() || !r.items.length || r.items.some(function (i) { return !i.id || !(i.qty >= 1 && i.qty % 1 === 0); }) || !!rowShort(r) || !!r.stop; }
 function vPaste() {
   var ps = onSale();
   if (!S.rows) {
@@ -1151,8 +1215,8 @@ function vPaste() {
     '<p style="margin-top:28px"><button class="go wide" data-a="import"' + (S.busy || !use.length || bad ? ' disabled' : '') + '>' + (S.busy ? '處理中…' : bad ? '先處理紅框的 ' + bad + ' 筆' : '加入訂單（' + use.length + ' 筆）') + '</button></p>' + (wait ? '<p class="danger">還有 ' + wait + ' 張沒讀到，加入後要重新選圖。</p>' : '') + '<button class="wide" data-a="reparse">全部重來</button>';
 }
 function vRow(r, i, items) {
-  var warn = [rowShort(r), r.items.some(function (x) { return !x.id; }) ? r.ask : '', r.date ? '' : r.when, r.warn].filter(Boolean);
-  return '<div class="card in' + (badRow(r) ? ' bad' : '') + '">' + (r.raw ? '<p class="mute">讀到：' + h(r.raw) + '</p>' : '') + (warn.length ? '<p class="danger">' + warn.map(h).join('<br>') + '</p>' : '') +
+  var warn = [r.stop, rowShort(r), r.items.some(function (x) { return !x.id; }) ? r.ask : '', r.date ? r.hint : r.when, r.warn].filter(Boolean);
+  return '<div class="card in' + (badRow(r) ? ' bad' : '') + '">' + (r.raw ? '<p class="mute">讀到：' + h(r.raw) + '</p>' : '') + (warn.length ? '<p class="danger">' + warn.map(h).join('<br>') + '</p>' : '') + (r.stop && r.items.length ? '<p><button data-a="okRow" data-v="' + i + '">問過了，照下面的加入</button></p>' : '') +
     '<div class="wrap" style="flex-wrap:nowrap"><input aria-label="姓名" data-r="' + i + '" data-k="name" value="' + h(r.name) + '" placeholder="姓名"><select aria-label="怎麼拿" data-r="' + i + '" data-k="method">' + ['自取', '宅配'].map(function (m) { return '<option' + (r.method === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></div>' + (r.method === '宅配' ? '<p class="mute">加入後，到「取貨 → 找名字」補地址。</p>' : stockRow(r) ? '<label class="mini" style="margin-top:8px">哪天拿，可不填 <input type="date" aria-label="取貨日" data-r="' + i + '" data-k="date" value="' + h(r.date) + '"></label>' : '') +
     r.items.map(function (it, j) { return '<div class="row" style="margin-top:8px"><select aria-label="商品" data-r="' + i + '" data-k="id" data-j="' + j + '"><option value="">請選哪一種</option>' + items.map(function (p) { return '<option value="' + p.id + '"' + (p.id === it.id ? ' selected' : '') + '>' + h(p.name) + '</option>'; }).join('') + '</select><input style="width:80px" type="number" inputmode="numeric" min="1" aria-label="數量" data-r="' + i + '" data-k="qty" data-j="' + j + '" value="' + it.qty + '"><button data-a="delItem" data-v="' + i + ',' + j + '" aria-label="刪除這項">✕</button></div>'; }).join('') +
     (r.time || r.note ? '<p class="mute">備註：' + h([r.time, r.note].filter(String).join('・')) + '</p>' : '') + '<div class="row" style="margin-top:8px"><button data-a="addItem" data-v="' + i + '">＋商品</button><button class="link" data-a="skip" data-v="' + i + '">不要這筆</button></div></div>';
@@ -1192,14 +1256,14 @@ function vEdit() {
         (set ? '' : '<div class="wrap" style="flex-wrap:nowrap;margin-top:8px">' + g(i, 'price', '價格', n) + g(i, 'unit', '單位（個）', 'maxlength="6"') + '</div>') +
         '<details' + (it.limit !== '' || it.bulkQty !== '' ? ' open' : '') + '><summary>' + (set ? '限量' : '多件優惠、限量') + '</summary>' + (set ? '' : '<div class="wrap" style="flex-wrap:nowrap">' + g(i, 'bulkQty', '買幾件', n) + g(i, 'bulkPrice', '共多少錢', n) + '</div>') + '<p>' + g(i, 'limit', '限量幾件，不限留空', n) + '</p></details></div>';
     }).join('') + '<button data-a="addKind">＋ 加一個款式</button>' +
-    '<h2>2. 貼上文案</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="把寫好的文案整段貼進來">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
+    '<h2>2. 貼上文案</h2><label for="edesc">文案</label><textarea id="edesc" data-e="desc" rows="8" maxlength="2000" placeholder="把 GPT 寫好的文案整段貼進來">' + h(e.desc) + '</textarea><p class="danger pre" id="risk">' + h(risk(e)) + '</p>' +
     f('title', '標題 <small>會先帶入文案第一行，可以改</small>', 'maxlength="60"') +
     '<h2>3. 海報</h2>' + chips(['自動', '自己'], e.pic, 'pic', function (v) { return v === '自動' ? '放照片，自動做海報' : '我有做好的海報'; }) +
     (e.pic === '自動' ? '<div class="file ' + (e.raw ? 'alt' : 'go') + '">' + (e.raw ? '換一張照片' : '選產品照片') + '<input id="prod" type="file" accept="image/*" aria-label="選產品照片"></div>' +
       (e.raw ? '<img id="made" class="photo" alt="自動做好的海報"' + (e.made ? ' src="' + e.made + '"' : '') + '>' + (many ? '' : '<label for="epoints">海報上的重點 <small>先從文案挑，可以改，每行一個，最多 3 個</small></label><textarea id="epoints" data-e="points" rows="3" maxlength="120">' + h(points(e).join('\n')) + '</textarea>') : '<p class="mute">選好照片，海報就會出現，標題和價格照上面填的放。</p>')
-    : '<label>圖片 <small>最多 4 張，原圖上架不裁切</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
+    : '<label>圖片 <small>最多 4 張，不裁切。其他的直接放 LINE 記事本</small></label>' + (e.photos.length ? '<div class="wrap">' + e.photos.map(function (x, i) { return '<span class="pv"><img alt="圖 ' + (i + 1) + '"' + (x.data ? ' src="' + x.data + '"' : ' data-ph="' + h(x.id) + '"') + '><button data-a="delPic" data-v="' + i + '" aria-label="移除圖 ' + (i + 1) + '">✕</button></span>'; }).join('') + '</div>' : '') +
     (e.photos.length < 4 ? '<div class="file alt">選圖或拍照<input id="file" type="file" accept="image/*" multiple aria-label="選圖或拍照"></div>' : '') +
-    '<p class="mute">還沒做海報？複製指令，連同產品照片貼給你平常用的 AI。</p><button data-a="copyAi">複製做圖指令</button>') +
+    '<p class="mute">還沒做海報？複製指令，連同產品照片貼給 GPT。</p><button data-a="copyAi">複製做圖指令</button>') +
     '<h2>4. 上架</h2>' + f('deadline', '收單時間 <small>不限就留空</small>', 'type="datetime-local"') + errBox() +
     '<p><button class="go wide" data-a="saveP"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '儲存中…' : e.id ? '儲存' : '上架，產生 LINE 貼文') + '</button></p><button class="wide" data-a="closeP">不存，回上一頁</button>';
 }
@@ -1278,7 +1342,10 @@ function plain(x) { return x.replace(/^[^\u3400-\u9fffA-Za-z0-9]+|[^\u3400-\u9ff
 // 從 AI 複製來的文案常帶 **、# 和開場白，清掉；內容一個字都不改。第一行先當標題
 function takeCopy(e) {
   var t = e.desc.replace(/\r/g, '').replace(/\*\*/g, '').replace(/^[ \t]*#+[ \t]*/gm, '').replace(/^[ \t]*[*-][ \t]+/gm, '・').replace(/^[ \t]*(?:-{3,}|\*{3,})[ \t]*$/gm, '').trim();
-  t = t.replace(/^(?:好的|沒問題|當然|以下是|這是)[^\n]*(?:文案|版本)[^\n]*[:：!！。]\s*\n/, '').replace(/\n{3,}/g, '\n\n').trim();
+  t = t.replace(/\\([*#_~`>-])/g, '$1').replace(/^[ \t]*>[ \t]?/gm, '').replace(/^[ \t]*```\w*[ \t]*$/gm, '').trim();
+  t = t.replace(/^(?:好的?|沒問題|當然|可以|沒錯|以下|這是|這裡是|幫你|我幫你)[^\n]*(?:文案|版本|這版|一版|貼文)[^\n]*[:：!！。👇～~]\s*\n/, '').trim(); // 開場白
+  t = t.replace(/\n+(?:如果你?|若你?|需要的話|要的話|想要的話|需要我|要不要我|你也可以|我也可以|我還可以)[^\n]*(?:我|幫)[^\n]*(?:版|改|寫|做|調整|整理|產出|生成|設計|嗎)[^\n]*\s*$/, ''); // 結尾「如果你要，我可以再幫你改…」
+  t = t.replace(/\n[ \t]*[-—–*]{3,}[ \t]*$/, '').replace(/\n{3,}/g, '\n\n').trim();
   var first = plain(t.split('\n')[0]);
   if (!e.title.trim() && t.indexOf('\n') > 0 && first.length <= 40) e.title = first;
   e.desc = t; e.points = null;
@@ -1298,12 +1365,29 @@ function vPub() {
 /* 到貨通知 */
 function tags(list) { var m = {}, out = []; list.forEach(function (o) { if (!m[who(o.name)]) { m[who(o.name)] = 1; out.push('@' + o.name); } }); return out; }
 function shareLink(t) { return '<a class="btn" target="_blank" rel="noopener" href="https://line.me/R/share?text=' + encodeURIComponent(t) + '">開 LINE 傳送</a>'; }
+// 到貨數量不夠時，照登記先後分：先登記的先拿，整筆夠才給
+function share(n, p) {
+  var wait = live().filter(function (o) { return o.post === n.id && o.status === '已登記'; }), left = {}, set = false;
+  p.items.forEach(function (i) { var v = n.got[i.id]; if (v != null && v !== '') { left[i.id] = Number(v); set = true; } });
+  n.short = false; n.no = {}; if (!set) return;
+  wait.forEach(function (o) {
+    if (o.items.every(function (i) { return left[i.id] == null || left[i.id] >= i.qty; })) o.items.forEach(function (i) { if (left[i.id] != null) left[i.id] -= i.qty; });
+    else { n.no[o.code] = 1; n.short = true; }
+  });
+}
+function vGot(n, p, wait) {
+  var need = {}, used = {}; wait.forEach(function (o) { o.items.forEach(function (i) { need[i.id] = (need[i.id] || 0) + i.qty; if (!n.no[o.code]) used[i.id] = (used[i.id] || 0) + i.qty; }); });
+  return '<details' + (Object.keys(n.got).length ? ' open' : '') + '><summary>到貨數量不夠？填這次到幾個，照登記先後分</summary>' + p.items.filter(function (i) { return need[i.id]; }).map(function (i) {
+    var g = n.got[i.id], d = g == null || g === '' ? null : g - (used[i.id] || 0);
+    return '<div class="row" style="margin-top:8px"><label style="margin:0;font-weight:400">' + h(label(p, i)) + ' <small>登記 ' + need[i.id] + (d === null ? '' : '，分完剩 ' + d) + '</small></label><input style="width:90px" type="number" inputmode="numeric" min="0" data-g="' + i.id + '" aria-label="' + h(label(p, i)) + ' 到幾個" placeholder="到齊" value="' + h(g == null ? '' : g) + '"></div>';
+  }).join('') + '</details>';
+}
 function vNotice() {
   var n = S.note, p = byId(S.data.posts, n.id), mine = live().filter(function (o) { return o.post === n.id; }), wait = mine.filter(function (o) { return o.status === '已登記'; }), here = mine.filter(function (o) { return o.status === '已到貨' && !isShip(o); }), send = mine.filter(function (o) { return o.status === '已到貨' && isShip(o); });
   var yes = wait.filter(function (o) { return !n.no[o.code]; }), again = '【' + p.title + '】還有幾位沒來拿\n' + tags(here).join(' ') + '\n再麻煩抽空來拿，謝謝！' + (S.data.settings.place ? '\n📍 ' + S.data.settings.place : '');
   return '<h1>到貨通知</h1><p><b>' + h(p.title) + '</b></p>' +
     (n.text ? '<div class="card in"><b>已標記到貨，把這段傳出去：</b><p class="pre" id="msg">' + h(n.text) + '</p><div class="wrap"><button class="go" data-a="copyMsg">複製</button>' + shareLink(n.text) + '</div><p class="mute">貼上的 @名字，LINE 不一定會跳通知。要確定對方收到，請自己打 @ 再點選人名。</p></div>' : '') +
-    '<h2>還沒通知 ' + wait.length + ' 筆</h2>' + (wait.length ? '<p class="mute">這次沒到的，把勾拿掉。</p><div class="card in">' + wait.map(function (o) { return '<label class="tick"><input type="checkbox" data-n="' + o.code + '"' + (n.no[o.code] ? '' : ' checked') + '><span><b>' + h(o.name) + '</b> ' + h(itemsText(o.items)) + (isShip(o) ? '（宅配）' : '') + '</span></label>'; }).join('') + '</div><button class="go wide" data-a="arrive"' + (S.busy || !yes.length ? ' disabled' : '') + '>' + (S.busy ? '處理中…' : '到貨了，產生通知（' + yes.length + ' 筆）') + '</button>' : '<p>都通知過了。</p>') + (send.length ? '<p class="note">有 ' + send.length + ' 筆要宅配，請到「取貨 → 要寄出」處理。</p>' : '') +
+    '<h2>還沒通知 ' + wait.length + ' 筆</h2>' + (wait.length ? vGot(n, p, wait) + '<p class="mute">這次沒有的，把勾拿掉。</p><div class="card in">' + wait.map(function (o) { return '<label class="tick"><input type="checkbox" data-n="' + o.code + '"' + (n.no[o.code] ? '' : ' checked') + '><span><b>' + h(o.name) + '</b> ' + h(itemsText(o.items)) + (isShip(o) ? '（宅配）' : '') + '</span></label>'; }).join('') + '</div><button class="go wide" data-a="arrive"' + (S.busy || !yes.length ? ' disabled' : '') + '>' + (S.busy ? '處理中…' : '到貨了，產生通知（' + yes.length + ' 筆）') + '</button>' : '<p>都通知過了。</p>') + (send.length ? '<p class="note">有 ' + send.length + ' 筆要宅配，請到「取貨 → 要寄出」處理。</p>' : '') +
     (here.length ? '<h2>通知過，還沒來拿 ' + here.length + ' 筆</h2><div class="card in">' + here.map(function (o) { return '<p><b>' + h(o.name) + '</b> ' + h(itemsText(o.items)) + '　' + money(o.total) + '</p>'; }).join('') + '</div><div class="wrap"><button data-a="copyAgain" data-v="' + h(again) + '">複製提醒文字</button>' + shareLink(again) + '</div>' : '') + '<p><button class="wide" data-a="closeN">回貼文</button></p>';
 }
 function img(src) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no(new Error('這張圖片打不開，請換一張（建議 JPG 或 PNG）。')); }; i.src = src; }); }
@@ -1375,6 +1459,7 @@ var A = {
   reparse: function () { clearShots(); S.err = ''; top_(); },
   skip: function (v) { S.rows[v].use = false; S.rows[v].dup = S.rows[v].dup || '不要的'; S.req = uid(); render(); }, unskip: function (v) { S.rows[v].use = true; S.rows[v].dup = ''; S.req = uid(); render(); },
   fillDate: function (v) { S.rows.forEach(function (r) { if (r.use && !r.date && stockRow(r) && r.method !== '宅配') r.date = v; }); S.req = uid(); render(); },
+  okRow: function (v) { S.rows[v].stop = ''; S.req = uid(); render(); },
   addRow: function (v) { S.rows.push({ name: '', date: '', time: '', note: '', warn: '', dup: '', method: '自取', items: [{ id: '', qty: 1 }], raw: '', shot: +v, use: true }); S.req = uid(); render(); },
   addItem: function (v) { S.rows[v].items.push({ id: '', qty: 1 }); S.req = uid(); render(); },
   delItem: function (v) { v = v.split(','); S.rows[v[0]].items.splice(v[1], 1); S.req = uid(); render(); },
@@ -1399,12 +1484,12 @@ var A = {
   },
   off: function (v) { act(call('adminSetOn', [S.token, v, false], 2).then(refresh), function () { toast('已下架'); }); },
   pub: function (v) { S.pub = byId(S.data.posts, v); top_(); }, closePub: function () { S.pub = null; render(); }, copyPost: function () { copy(postText(S.pub)); },
-  notice: function (v) { S.note = { id: v, no: {}, text: '' }; top_(); }, closeN: function () { S.note = null; top_(); }, copyMsg: function () { copy(S.note.text); }, copyAgain: function (v) { copy(v); },
+  notice: function (v) { S.note = { id: v, no: {}, got: {}, text: '' }; top_(); }, closeN: function () { S.note = null; top_(); }, copyMsg: function () { copy(S.note.text); }, copyAgain: function (v) { copy(v); },
   arrive: function () {
-    var n = S.note, p = byId(S.data.posts, n.id), l = live().filter(function (o) { return o.post === n.id && o.status === '已登記' && !n.no[o.code]; });
+    var n = S.note, p = byId(S.data.posts, n.id), all = live().filter(function (o) { return o.post === n.id && o.status === '已登記'; }), l = all.filter(function (o) { return !n.no[o.code]; }), later = n.short ? all.filter(function (o) { return n.no[o.code]; }) : [];
     setStatus(l.map(function (o) { return o.code; }), '已到貨', function () {
       var come = l.filter(function (o) { return !isShip(o); }), send = l.filter(isShip), at = S.data.settings.place;
-      n.text = '【' + p.title + '】到貨了' + (come.length ? '\n' + tags(come).join(' ') + '\n可以來拿囉！' + (at ? '\n📍 ' + at : '') : '') + (send.length ? '\n' + tags(send).join(' ') + '\n宅配的會盡快寄出' : ''); scrollTo(0, 0);
+      n.text = '【' + p.title + '】到貨了' + (come.length ? '\n' + tags(come).join(' ') + '\n可以來拿囉！' + (at ? '\n📍 ' + at : '') : '') + (send.length ? '\n' + tags(send).join(' ') + '\n宅配的會盡快寄出' : '') + (later.length ? '\n\n這批數量不夠，照登記先後先給前面的。\n' + tags(later).join(' ') + '\n要再等一下，下一批到了再通知，不好意思 🙏' : ''); n.got = {}; n.short = false; scrollTo(0, 0);
     });
   },
   shipOn: function (v) { S.set.ship = v === '有'; render(); },
@@ -1431,6 +1516,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('change', function (e) {
   var t = e.target, d = t.dataset;
   if (d.r != null) return render();
+  if (d.g) { S.note.got[d.g] = t.value; share(S.note, byId(S.data.posts, S.note.id)); return render(); }
   if (d.n) { S.note.no[d.n] = !t.checked; return render(); }
   if (d.od) { var v = t.value; act(call('adminSetDate', [S.token, d.od, v], 2), function () { S.data.orders.forEach(function (o) { if (o.code === d.od) o.date = v; }); toast(v ? '改成 ' + day(v) : '日期拿掉了'); }); return; }
   if (t.id === 'shots') return pickShots(t.files);
