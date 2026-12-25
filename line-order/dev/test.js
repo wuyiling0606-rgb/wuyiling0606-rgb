@@ -14,7 +14,7 @@ const part = (name, body) => async b => {
   catch (e) { console.error('失敗：' + name + '\n' + e.stack.slice(0, 1800), errs); return false; } finally { await p.close(); }
 };
 const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
-  await shot('1-shop'); const kinds = t => p.getByLabel('選擇款式：' + t).click(), pay = async () => { if (await p.locator('[data-a=toBuy]').count()) { await click('下一步：確認明細'); await p.waitForTimeout(650); } await click('送出登記'); };
+  await shot('1-shop'); const kinds = t => p.getByLabel('選擇款式：' + t).click(), pay = async () => { await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); /* 填欄位會捲動畫面，等按鈕換好再判斷 */ if (await p.locator('[data-a=toBuy]').count()) { await click('下一步：確認明細'); await p.waitForTimeout(650); } await click('送出登記'); };
   // 一項一列、用小圖，點了才看整張海報；新品專區只放 7 天內上架的
   const hs = await p.locator('#goods section').evaluateAll(l => l.map(x => x.offsetHeight)); assert(hs.every(n => n <= 180), '商品列太高：' + hs); assert.equal(await p.locator('#goods .photo').count(), 0);
   assert.deepEqual(await p.locator('.fresh b').allInnerTexts(), ['造型吊飾', '亞麻蔓越莓歐包']); assert.deepEqual(await p.locator('.fresh i').allInnerTexts(), ['$250／2 個', '$120']);
@@ -96,6 +96,9 @@ const arrive = part('到貨通知與取貨', async ({ p, ev, see, click, tab, sh
   await ev(() => { today_ = window.__today; quiet(); }); await p.waitForFunction(() => S.data.today === today_()); await p.locator('.day', { hasText: '今天' }).click(); await p.waitForFunction(() => document.querySelector('#list h3').innerText === '雅雯');
   // 店家正在操作時，背景更新不能蓋掉
   assert.equal(await ev(async () => { const o = S.data.orders.find(x => x.name === '雅雯'); quiet(); act.n++; o.name = '測試中'; await new Promise(r => setTimeout(r, 400)); const same = S.data.orders.includes(o); o.name = '雅雯'; return same; }), true);
+  // 資料沒變就不重畫；已經往下滑時只提示，名單不移動，才不會按到別人
+  const still = down => ev(async down => { const el = document.querySelector('#list'); if (down) { S.data.orders[0].note = '不同'; scrollTo(0, 400); } quiet(); await new Promise(r => setTimeout(r, 400)); const same = el.isConnected; delete S.data.orders[0].note; scrollTo(0, 0); return [same, document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').textContent]; }, down);
+  await click('更新'); await p.waitForFunction(() => !S.busy); assert.equal((await still(false))[0], true); assert.deepEqual(await still(true), [true, '訂單有更新，請點選上方「更新」']); await click('更新'); await p.waitForFunction(() => !S.busy);
   await p.locator('.day[data-v=N]').click(); await see('可取貨合計 $300'); await see('數量 2（含多件優惠）'); await shot('5-pick');
   assert.match(await ev(() => listText()), /小魚　合計 \$300\n   紅棗 ×2 \$300\n2. Mei 林　合計 \$340\n   枸杞 ×1 \$340/); // 每個人的每樣商品都有自己的金額
   await p.locator('.card', { hasText: '小魚' }).locator('[data-a=picked]').click(); await see('已取貨 ✓');

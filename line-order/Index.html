@@ -1020,7 +1020,11 @@ function sync() { // 只換清單那一塊，不重畫整頁，正在選的截�
 // 打開取貨頁，或切回這個畫面時，自動帶入新訂單並更新「今天」。店家正在操作時不覆蓋
 function quiet() {
   var n = act.n, on = function () { return S.token && S.data && S.view === 'admin' && S.tab === 'pick' && !S.busy && !S.ship; }; if (!on()) return;
-  call('adminData', [S.token], 2).then(function (d) { if (act.n === n && on()) { S.data = d; render(); } }, function () { if (!S.token) render(); });
+  call('adminData', [S.token], 2).then(function (d) {
+    if (act.n !== n || !on() || JSON.stringify(d) === JSON.stringify(S.data)) return;
+    if (scrollY > 200) return toast('訂單有更新，請點選上方「更新」'); // 名單移動會讓店家按到別人的「確認取貨」
+    S.data = d; render();
+  }, function () { if (!S.token) render(); });
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden) quiet(); });
 function setStatus(codes, to, then) { act(call('adminSetStatus', [S.token, codes, to], 2), function () { S.data.orders.forEach(function (o) { if (codes.indexOf(o.code) >= 0) o.status = to; }); if (then) then(); }); }

@@ -9,7 +9,9 @@ const names = t => t.match(/^(?:var|let|const|function) [\w$]+/gm).map(x => x.sp
 if (same.length) { console.error('Code.gs 和 Index.html 有同名的：' + same); process.exit(1); }
 const inject = '<script>\n' + [r('mock.js'), 'window.BRUSH = true; window.POSTERS = ' + JSON.stringify(pics) + '; window.PHOTOS = ' + JSON.stringify(shots) + ';', r('../Code.gs'), r('seed.js')].join('\n') + '\n</script>\n<script>\nvar PAGE = ';
 fs.writeFileSync(out, r('../Index.html')
-  .replace('<head>', () => '<head>\n<style>@font-face{font-family:Brush;font-weight:700;font-display:block;src:url(data:font/woff2;base64,' + b64(path.join(__dirname, 'brush.woff2')) + ') format("woff2")}</style>\n<title>線上登記（試玩）</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">')
+  // 編碼宣告要在最前面（規範為前 1024 位元組），字型放最後，否則部分預覽器無法顯示
+  .replace('<head>\n<meta charset="utf-8">', () => '<head>\n<meta charset="utf-8">\n<title>線上登記（試玩）</title>\n<meta name="claude:search" content="團購小店的線上訂購試玩版。顧客可瀏覽新品、搜尋商品、加入數量並送出登記；店家登入後可上架商品、讀取接龍截圖、標記到貨，並依日期查看取貨名單。米白與暖棕色的手機版面，內容皆為示範資料。">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<style>@font-face{font-family:Brush;font-weight:700;font-display:block;src:url(data:font/woff2;base64,' + b64(path.join(__dirname, 'brush.woff2')) + ') format("woff2")}</style>')
   .replace("<script>\nvar PAGE = '<?= page ?>'", () => inject + "location.search.indexOf('page=admin') >= 0 ? 'admin' : 'shop'")
   .replace("'<?= post ?>'", "''")
   .replace('</body>', () => '<script>\n' + r('demo-extra.js') + '</script>\n</body>'));
+const enc = fs.readFileSync(out).indexOf('charset='); if (enc < 0 || enc > 1000) { console.error('編碼宣告太後面：' + enc); process.exit(1); }
