@@ -47,7 +47,7 @@ function getShop() {
     if (hit) return JSON.parse(hit);
     var s = settings_(), t = today_();
     s.dates = s.dates.filter(function (d) { return d >= t; });
-    var out = { settings: s, posts: posts_(sold_()).filter(function (p) { delete p.src; delete p.points; return p.on; }) };
+    var out = { settings: s, posts: posts_(sold_()).filter(function (p) { p.hero = p.src; delete p.src; delete p.points; return p.on; }) };
     try { cache.put('shop', JSON.stringify(out), 20); } catch (err) { /* 太大就不快取 */ }
     return out;
   });

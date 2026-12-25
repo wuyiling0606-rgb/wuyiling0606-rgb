@@ -2,6 +2,7 @@
 (function () {
   function md(n) { var d = new Date(Date.now() + n * 864e5 + 288e5).toISOString(); return +d.slice(5, 7) + '/' + +d.slice(8, 10); }
   var talk = [['小月亮', ['野生藍莓1個* 6吋', md(3) + ' 晚上取貨'], '1天前的11:10'], ['⭐店長・貼文者', ['@小月亮 好的'], '1天前的11:27'], ['Kiki', ['原味*1，' + md(3) + '晚取'], '15小時前'], ['阿宏', ['原味4吋一個', '藍莓4吋一個'], '9小時前']];
+  var foot = vFoot; vFoot = function (s) { return foot(s) + '<p class="mute" style="font-size:13px">示範照片：蛋糕 Heidi De Vries、吊飾 Rach（Flickr，CC BY 2.0，經裁切）</p>'; };
   var real = adminOcr, view = vPaste;
   adminOcr = function (t, i) { return __ocr.length ? real(t, i) : { ok: false, error: '試玩版不提供實際圖片讀取，請點選「使用示範截圖」。正式安裝後即可讀取您的截圖。' }; };
   vPaste = function () { return (S.rows || S.busy ? '' : '<div class="note"><b>試玩版</b>不提供實際圖片讀取，請以示範截圖體驗流程。<p><button data-a="demoShot">使用示範截圖</button></p></div>') + view(); };

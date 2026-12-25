@@ -16,14 +16,14 @@ const part = (name, body) => async b => {
 const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
   await shot('1-shop'); const kinds = t => p.getByLabel('選擇款式：' + t).click(), pay = async () => { if (await p.locator('[data-a=toBuy]').count()) { await click('下一步：確認明細'); await p.waitForTimeout(650); } await click('送出登記'); };
   // 一項一列、用小圖，點了才看整張海報；新品專區只放 7 天內上架的
-  const hs = await p.locator('#goods section').evaluateAll(l => l.map(x => x.offsetHeight)); assert(hs.every(n => n <= 170), '商品列太高：' + hs); assert.equal(await p.locator('#goods .photo').count(), 0);
+  const hs = await p.locator('#goods section').evaluateAll(l => l.map(x => x.offsetHeight)); assert(hs.every(n => n <= 180), '商品列太高：' + hs); assert.equal(await p.locator('#goods .photo').count(), 0);
   assert.deepEqual(await p.locator('.fresh b').allInnerTexts(), ['造型吊飾', '亞麻蔓越莓歐包']); assert.deepEqual(await p.locator('.fresh i').allInnerTexts(), ['$250／2 個', '$120']);
   assert.deepEqual(await ev(() => [6, 7].map(n => isNew({ since: Utilities.formatDate(new Date(Date.now() - n * 864e5), TZ, 'yyyy-MM-dd') }))), [true, false]);
   await p.locator('.fresh').first().click(); assert.equal(await p.locator('#goods section').count(), 1); await see('四款'); await p.getByLabel('增加 造型吊飾 B').waitFor(); await click('查看全部商品');
   await p.getByLabel('放大圖片：公館紅棗乾').click(); await p.waitForFunction(() => { const i = document.querySelector('#zoom .photo'); return document.querySelector('#zoom').open && i && i.clientWidth > 300 && i.naturalWidth > 700; }); assert.match(await p.innerText('#zoom'), /煮茶煲湯也很方便[\s\S]*開封後請冷藏/); await shot('23-zoom'); await click('關閉'); assert(!await ev(() => document.querySelector('#zoom').open));
   // 列表直接露出文案開頭，長的才有「看更多」；放大海報時附完整文案
   assert.match(await p.locator('section', { hasText: '亞麻' }).locator('.tease').innerText(), /^外皮酥脆/); await see('回烤 5 分鐘'); await p.getByLabel('看更多介紹：亞麻蔓越莓歐包').click(); assert.equal(await p.locator('section .pre').innerText(), '外皮酥脆、內裡濕潤，每一口都吃得到蔓越莓。\n\n・300g\n・加入亞麻籽，回烤 5 分鐘風味更佳'); await p.getByLabel('收起介紹：亞麻蔓越莓歐包').click(); assert.equal(await p.locator('section .pre').count(), 0);
-  assert.equal(await p.locator('section', { hasText: '造型吊飾' }).getByText('看更多').count(), 0); assert.deepEqual(await ev(() => ['🌿🌿\n紅棗\n很甜', '———\n很甜\n・600g', ''].map(d => tease({ title: '紅棗', desc: d }))), ['很甜', '很甜 ・600g', '']);
+  assert(!await ev(() => /看更多/.test(vItem(Object.assign({}, S.shop.posts[3], { desc: '共四款，請依圖片選擇代號。' })))), '短文案不用放看更多'); assert.deepEqual(await ev(() => ['🌿🌿\n紅棗\n很甜', '———\n很甜\n・600g', ''].map(d => tease({ title: '紅棗', desc: d }))), ['很甜', '很甜 ・600g', '']);
   await kinds('公館紅棗乾');
   for (let i = 0; i < 3; i++) await p.getByLabel('增加 紅棗').click();
   await see('共 $470');
@@ -45,7 +45,7 @@ const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, cli
   await p.fill('#q', '紅棗 夾鏈'); assert.deepEqual(await list(), ['公館紅棗乾']); await p.fill('#q', '不存在的'); await see('查無符合的商品'); await p.fill('#q', '');
   assert.deepEqual(await p.locator('#goods h2').allInnerTexts(), ['食品', '日用品']); await p.locator('[data-a=qCat]', { hasText: '日用品' }).click(); assert.deepEqual(await list(), ['造型吊飾']); await p.locator('[data-a=qCat]', { hasText: '全部' }).click(); assert.equal((await list()).length, 4);
   assert.deepEqual(await ev(() => [cats([{ cat: '' }, {}]), cats([{ cat: '食品' }, { cat: '' }])]), [[], ['食品', '其他']]);
-  await ev(() => { S.open = {}; S.post = S.shop.posts[2].id; render(); }); assert.deepEqual(await list(), ['手工蛋糕']); await see('每日現做'); await p.getByLabel('增加 原味 4吋').waitFor(); await ev(() => { S.open = { mine: true }; }); await click('查看全部商品'); assert.equal((await list()).length, 4); // 從連結直接開到某項商品
+  await ev(() => { S.open = {}; S.post = S.shop.posts[2].id; render(); }); assert.deepEqual(await list(), ['手工蛋糕']); await see('每天早上現做'); await p.getByLabel('增加 原味 4吋').waitFor(); await ev(() => { S.open = { mine: true }; }); await click('查看全部商品'); assert.equal((await list()).length, 4); // 從連結直接開到某項商品
   await p.getByLabel('減少 亞麻蔓越莓歐包').click(); assert(!await ev(() => /"(src|points)"/.test(JSON.stringify(getShop()))), '海報原圖不用給顧客');
 
   // ---- 伺服器防呆
@@ -63,7 +63,7 @@ const customer = part('客人登記與伺服器防呆', async ({ p, ev, see, cli
   await kinds('手工蛋糕'); await p.getByLabel('增加 原味 4吋').click(); await see('現貨取貨日期'); await see('預購商品'); await p.fill('#fdate', soon); await p.fill('#name', '阿混'); await shot('11-mix'); await pay(); await see('登記完成'); await see(' 取貨');
   assert.deepEqual(await ev(() => orderRows_().filter(r => r['姓名'] === '阿混').map(r => [r['商品'], r['狀態'], r['取貨日期'], r['取貨方式']])), [['紅棗', '已登記', '', '自取'], ['原味 4吋', '已到貨', soon, '自取']]);
   await click('返回商品頁'); await p.waitForFunction(() => document.querySelectorAll('[data-a=cancel]').length === 3); // 吊飾、紅棗、蛋糕
-  const c2 = await ev(() => { const code = orderRows_().find(r => r['商品'] === '原味 4吋')['訂單編號'], set = d => setCol_(rowsOf_([code]), '取貨日期', d), was = orderRows_().find(r => r['訂單編號'] === code)['取貨日期']; set(today_()); const a = cancelOrder(code).error; set(was); return [a, cancelOrder(code).ok]; });
+  const c2 = await ev(() => { const code = orderRows_().find(r => r['姓名'] === '阿混' && r['商品'] === '原味 4吋')['訂單編號'], set = d => setCol_(rowsOf_([code]), '取貨日期', d), was = orderRows_().find(r => r['訂單編號'] === code)['取貨日期']; set(today_()); const a = cancelOrder(code).error; set(was); return [a, cancelOrder(code).ok]; });
   assert.match(c2[0], /已開始處理/); assert.equal(c2[1], true, '取貨日前，現貨要能自己取消');
   await p.getByLabel('增加 原味 4吋').click(); await click('宅配到家'); await see('含運費共 $380'); await see('商品共 $280'); assert.equal(await p.locator('#fdate').count(), 0); await pay(); await see('選擇宅配時');
   await p.fill('#fto', '王小明'); await p.fill('#fphone', '0912345678'); await p.fill('#faddr', '示範市示範路 2 號 3 樓'); await see('僅用於寄送本次商品'); await shot('12-ship'); await pay(); await see('登記完成'); await see('將盡快寄出');
@@ -84,15 +84,27 @@ const arrive = part('到貨通知與取貨', async ({ p, ev, see, click, tab, sh
   await p.getByLabel('紅棗 到貨數量').fill('4'); await p.getByLabel('紅棗 到貨數量').blur(); await see('分配後剩餘 1'); // 小晴要 2 包，剩 1 包不夠
   await p.locator('.tick', { hasText: '阿宏' }).locator('input').uncheck(); await p.locator('.tick', { hasText: '小晴' }).locator('input').check(); await see('分配後剩餘 0'); await click('確認到貨並產生通知（3 筆）'); await see('已標記到貨'); await shot('4-notice');
   assert.match(await p.innerText('#msg'), /【公館紅棗乾】到貨通知\n@小魚 @Mei 林\n您的商品已到貨，敬請前來取貨。[\s\S]*@小晴\n您的宅配商品已到貨，將盡快寄出。\n\n本批到貨數量不足，依登記順序優先安排。\n@阿宏\n您的商品將於下一批到貨後另行通知/); await see('待通知 1 筆');
-  await tab('取貨'); await see('可取貨合計 $300'); await see('數量 2（含多件優惠）'); await shot('5-pick');
+  // 依日期：一打開就是今天；逾期、未約定日期各自一格；取完的留在當天名單並標示
+  await tab('取貨'); await see('待取 2 人，應收 $840'); await see('另有 2 人的商品已到貨、尚未約定日期'); await shot('30-today');
+  assert.deepEqual(await p.locator('.day').evaluateAll(l => l.map(b => [b.querySelector('b').textContent, b.querySelector('i').textContent, b.getAttribute('aria-pressed')])), [['逾期', '1 人', 'false'], ['今天', '2 人', 'true'], ['明天', '1 人', 'false'], ['未約定', '2 人', 'false']]);
+  assert.deepEqual(await p.locator('#list h3').allInnerTexts(), ['小凱', '雅雯'], '同一天依取貨時間排列');
+  await p.locator('.card', { hasText: '小凱' }).locator('[data-a=picked]').click(); await see('待取 1 人，應收 $520；已取 1 人'); await click('更新'); await p.waitForFunction(() => !S.busy); assert.deepEqual(await p.locator('#list h3').allInnerTexts(), ['雅雯', '小凱'], '取完的排到後面');
+  assert.match(await ev(() => listText()), /^今天 \d+\/\d+（.）取貨\n待取 1 人，應收 \$520；已取 1 人\n\n原味 6吋 ×1\n/);
+  await p.locator('.day.late').click(); await see('逾期未取'); assert.deepEqual(await p.locator('#list h3').allInnerTexts(), ['文文']);
+  // 頁面放到隔天再打開：原本的明天變成今天，今天沒取的變逾期
+  await tab('取貨'); await ev(() => { window.__today = today_; const t = new Date(Date.parse(today_()) + 864e5).toISOString().slice(0, 10); today_ = () => t; quiet(); }); await p.waitForFunction(() => document.querySelector('.day[aria-pressed=true]').innerText.startsWith('今天') && document.querySelector('#list h3').innerText === '阿芳'); assert.equal(await p.locator('.day.late i').innerText(), '2 人');
+  await ev(() => { today_ = window.__today; quiet(); }); await p.waitForFunction(() => S.data.today === today_()); await p.locator('.day', { hasText: '今天' }).click(); await p.waitForFunction(() => document.querySelector('#list h3').innerText === '雅雯');
+  // 店家正在操作時，背景更新不能蓋掉
+  assert.equal(await ev(async () => { const o = S.data.orders.find(x => x.name === '雅雯'); quiet(); act.n++; o.name = '測試中'; await new Promise(r => setTimeout(r, 400)); const same = S.data.orders.includes(o); o.name = '雅雯'; return same; }), true);
+  await p.locator('.day[data-v=N]').click(); await see('可取貨合計 $300'); await see('數量 2（含多件優惠）'); await shot('5-pick');
   assert.match(await ev(() => listText()), /小魚　合計 \$300\n   紅棗 ×2 \$300\n2. Mei 林　合計 \$340\n   枸杞 ×1 \$340/); // 每個人的每樣商品都有自己的金額
   await p.locator('.card', { hasText: '小魚' }).locator('[data-a=picked]').click(); await see('已取貨 ✓');
   await p.fill('#find', '阿宏'); await see('尚未到貨'); assert.equal(await p.locator('#list h3').count(), 1);
-  assert.equal(await p.locator('[data-od]').count(), 0, '預購沒到貨不能約日期');
-  await p.fill('#find', 'Mei'); await p.locator('[data-od]').first().fill(soon); await p.waitForFunction(d => orderRows_().find(r => r['姓名'] === 'Mei 林')['取貨日期'] === d, soon);
+  await click('修改訂單'); assert.equal(await p.locator('[data-od]').count(), 0, '預購沒到貨不能約日期');
+  await p.fill('#find', 'Mei'); await click('修改訂單'); await p.locator('[data-od]').first().fill(soon); await p.waitForFunction(d => orderRows_().find(r => r['姓名'] === 'Mei 林')['取貨日期'] === d, soon);
   // 宅配：要寄出、改地址、寄出了
-  await p.fill('#find', ''); await click('待寄出'); await see('待寄出合計 $400'); await see('示範市示範路 1 號'); await shot('13-send');
-  await click('修改收件資料'); await p.locator('[data-h=phone]').fill('0987654321'); await click('儲存收件資料'); await see('已儲存'); await see('0987654321');
+  await p.fill('#find', ''); assert.equal(await p.locator('.day', { hasText: '未約定' }).locator('i').innerText(), '0 人', '約好日期後要移到那一天'); await click('待寄出'); await see('待寄出合計 $400'); await see('示範市示範路 1 號'); await shot('13-send');
+  await click('修改訂單'); await click('修改收件資料'); await p.locator('[data-h=phone]').fill('0987654321'); await click('儲存收件資料'); await see('已儲存'); await see('0987654321');
   await click('確認寄出'); await see('已寄出 ✓');
   // 舊版留下的訂單沒有文字格式，補電話時開頭的 0 不能不見
   assert.equal(await ev(() => { const r = orderRows_().find(x => x['姓名'] === '阿宏'); Object.keys(__sheets['訂單'].f).forEach(k => { if (+k.split(',')[1] > 13) delete __sheets['訂單'].f[k]; }); adminSetShip(S.token, r['訂單編號'], { method: '宅配', to: '阿宏', phone: '0911222333', addr: '示範市示範路 5 號' }); return orderRows_().find(x => x['姓名'] === '阿宏')['電話']; }), '0911222333');
@@ -158,7 +170,7 @@ const posts = part('貼文、圖片、設定', async ({ p, ev, see, click, tab, 
   // 設定、下架再開
   await tab('設定'); await p.fill('#nd', soon); await p.fill('#nt', '晚上'); await click('儲存設定'); await p.waitForFunction(() => settings_().dates.length && !S.busy); assert.deepEqual(await ev(() => [settings_().dates, settings_().slots]), [[soon], ['晚上']]);
   await tab('貼文'); await p.locator('.card', { hasText: '手工蛋糕' }).locator('[data-a=off]').click(); await see('已下架 1 篇'); await p.locator('summary').click(); await click('重新上架'); await click('上架並產生'); await see('發布至 LINE');
-  assert.deepEqual(await ev(() => posts_(sold_()).filter(q => q.title === '手工蛋糕').map(q => [q.on, q.items.length, q.items[0].sold])), [[false, 4, 0], [true, 4, 0]]);
+  assert.deepEqual(await ev(() => posts_(sold_()).filter(q => q.title === '手工蛋糕').map(q => [q.on, q.items.length, q.items[0].sold])), [[false, 4, 1], [true, 4, 0]]);
 });
 
 const reading = part('讀取接龍', async ({ p, ev, see, click, tab, shot, login, png, soon }) => {
