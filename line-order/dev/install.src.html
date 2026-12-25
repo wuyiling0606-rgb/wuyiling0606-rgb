@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>團購小站安裝小幫手</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#f3f5f1;--card:#fff;--ink:#1c2823;--mute:#5d6b64;--line:#d9dfd8;--go:#0b6b4f;--tag:#ffd94a;--red:#bf2419}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.page{max-width:1000px;margin:0 auto;padding:24px 16px 60px;display:grid;gap:20px 32px;grid-template-columns:minmax(0,1fr)}
+header p{margin:4px 0 0;color:var(--mute)}h1{font-size:26px;line-height:1.3;margin:0}h2{font-size:28px;line-height:1.3;margin:0 0 4px}h3{font-size:18px;margin:22px 0 4px}
+p{margin:8px 0}ol,ul{margin:10px 0;padding-left:1.5em}li{margin:8px 0}b{font-weight:700}
+button,input,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:46px;padding:6px 16px;text-decoration:none;color:inherit}
+button:disabled{opacity:.45;cursor:default}
+.go{background:var(--go);border-color:var(--go);color:#fff;font-weight:700}.big{width:100%;min-height:58px;font-size:19px;margin:14px 0 4px}
+:focus-visible{outline:3px solid #e79a00;outline-offset:2px}
+input,textarea{width:100%;border:1px solid #aab5ad;border-radius:10px;padding:9px 12px;background:#fff;min-height:46px}
+nav ol{list-style:none;margin:0;padding:0;display:flex;gap:6px}nav li{margin:0;flex:1}
+nav button{width:100%;padding:0;min-height:44px}nav button span{display:none}
+nav [aria-current]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}nav .ok:not([aria-current]){background:#dcebe3;border-color:#b9d5c7}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 20px}
+.mute{color:var(--mute);font-size:15px}.note{background:#fff6cf;border-radius:10px;padding:10px 14px}.err{background:#fde9e6;color:#8f170f;border-radius:10px;padding:10px 14px}.good{background:#dcebe3;border-radius:10px;padding:10px 14px}
+details{margin:14px 0 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer;padding:8px 0;font-weight:700}
+.foot{display:flex;gap:10px;margin-top:22px}.foot .go{flex:1;min-height:54px}
+.link{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}.link code{display:block;overflow-wrap:anywhere;font-size:14px;color:var(--mute);margin:2px 0 10px}.link div{display:flex;gap:8px;flex-wrap:wrap}
+figure{margin:16px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#eef1f5;font-size:14px;line-height:1.4}figcaption{padding:6px 12px;color:var(--mute);font-size:13px;background:#fff;border-top:1px solid var(--line)}
+.ui{padding:14px 12px;display:flex;flex-wrap:wrap;gap:6px 4px;align-items:flex-start}.ui>span,.pop span{padding:5px 9px;border-radius:6px}
+.pop{display:grid;background:#fff;border-radius:8px;box-shadow:0 3px 12px #0003;padding:6px;margin:0 12px 14px auto;width:max-content;max-width:calc(100% - 24px)}.pop.l{margin-left:12px}
+.hit{background:var(--tag);font-weight:700;outline:2px solid #e79a00}
+.dlg{margin:14px 12px;background:#fff;border-radius:10px;box-shadow:0 3px 12px #0003;padding:14px;display:grid;gap:10px}.dlg div{display:grid;gap:4px}.dlg span{border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.tick{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.tick input{width:24px;height:24px;min-height:24px;flex:none;margin:3px 0 0}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:24px;max-width:90vw;z-index:9}
+@media(min-width:860px){.page{grid-template-columns:250px minmax(0,1fr)}header{grid-column:1/-1}nav ol{display:grid}nav button{justify-content:flex-start;padding:8px 14px;gap:10px;text-align:left}nav button span{display:inline}.card{padding:28px 32px}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header><h1>團購小站安裝小幫手</h1><p>安裝僅需進行一次，請使用電腦操作。系統會記錄進度，中途關閉後可接續進行。</p><p class="err" id="phone" hidden>偵測到您正在使用手機。Google 的編輯畫面不適合以手機操作，請將此檔案傳送至電腦後開啟。</p></header>
+  <nav aria-label="安裝步驟"><ol id="nav"></ol></nav>
+  <main class="card" id="app"></main>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+var FILES = /*FILES*/null;
+{
+const $ = q => document.querySelector(q), h = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const KEY = 'install', mac = /Mac|iPhone|iPad/.test(navigator.platform), key = k => '<b>' + (mac ? '⌘ Command' : 'Ctrl') + ' + ' + k + '</b>';
+let S = { step: 0, done: {}, url: '', tick: {} };
+try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY))); } catch (e) { /* 存不了就從頭開始 */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 無痕視窗 */ } };
+const lines = f => FILES[f].split('\n').length;
+const hit = (list, on) => list.map(x => '<span' + (x === on ? ' class="hit"' : '') + '>' + x + '</span>').join('');
+const pic = x => '<figure aria-hidden="true">' + x + '<figcaption>示意圖，黃色標示處為點選位置。實際畫面可能略有差異。</figcaption></figure>';
+const menu = (bar, on, pop, pick, left) => pic('<div class="ui">' + hit(bar, on) + '</div><div class="pop' + (left ? ' l' : '') + '">' + hit(pop, pick) + '</div>');
+const copyBtn = (f, t) => '<button class="go big" data-copy="' + f + '">' + t + '</button>';
+const paste = f => '<li>點選右側的程式編輯區，按 ' + key('A') + ' 全選，再按 ' + key('V') + ' 貼上，覆蓋原有內容。</li><li>按 ' + key('S') + ' 儲存。</li></ol><p class="good">檢查：捲動至最底部，最後一行的行號應為 <b>' + lines(f) + '</b>。若不相符，請重新全選並貼上。</p>';
+const stuck = x => '<details><summary>遇到問題？</summary><ul>' + x.map(t => '<li>' + t + '</li>').join('') + '</ul></details>';
+const SHEET = ['檔案', '編輯', '查看', '插入', '格式', '資料', '工具', '擴充功能', '說明'];
+
+function parseUrl(raw) {
+  const t = raw.trim(), m = t.match(/^https:\/\/script\.google\.com\/(a\/(?:macros\/)?[^\/]+\/(?:macros\/)?|macros\/)s\/([\w-]{20,})\/(exec|dev)(?:[?#].*)?$/);
+  if (!t) return {};
+  if (m && m[3] === 'exec') return { url: t.replace(/[?#].*$/, ''), work: m[1][0] === 'a' };
+  if (m) return { err: '此為測試用的網址（結尾為 /dev），顧客無法開啟。請返回第 6 步，複製結尾為 /exec 的網址。' };
+  if (/docs\.google\.com\/spreadsheets/.test(t)) return { err: '此為試算表的網址，請勿傳送給顧客。請貼上第 6 步部署完成後顯示的「網頁應用程式」網址。' };
+  if (/script\.google\.com\/.*(?:edit|projects)/.test(t)) return { err: '此為編輯程式的網址。請貼上第 6 步部署完成後顯示的「網頁應用程式」網址。' };
+  return { err: '網址不完整或不正確。正確網址的開頭為 https://script.google.com/，結尾為 /exec。' };
+}
+const linkBox = (name, tip, u) => '<div class="link"><b>' + name + '</b> <span class="mute">' + tip + '</span><code>' + h(u) + '</code><div><button class="go" data-text="' + h(u) + '">複製</button><a class="btn" target="_blank" rel="noopener" href="' + h(u) + '">開啟檢視</a></div></div>';
+
+const STEPS = [
+  { t: '建立試算表', b: () => '<p>日後的訂單與顧客資料皆儲存於此試算表。</p><a class="btn go big" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/create">建立新的試算表</a><ol><li>以<b>店家的 Gmail 帳號</b>登入。</li><li>點選左上角的標題，改為「LINE 團購」。</li></ol>' +
+    stuck(['<b>瀏覽器同時登入多個 Google 帳號</b>：後續步驟可能切換至其他帳號，並出現「無法開啟檔案」。建議開啟無痕視窗，僅登入店家帳號，並於該視窗完成所有安裝步驟。', '<b>僅有公司或學校帳號</b>：管理員可能限制對外開放，導致第 6 步無法選擇「所有人」。請改用一般的 Gmail 帳號。']) },
+  { t: '貼上第一份程式', b: () => menu(SHEET, '擴充功能', ['外掛程式', '巨集', 'Apps Script'], 'Apps Script') + '<ol><li>於試算表上方點選「擴充功能 → Apps Script」，將開啟新分頁。</li><li>返回本頁，點選下方按鈕。</li></ol>' + copyBtn('Code.gs', '複製第一份程式') + '<ol start="3"><li>前往新開啟的分頁，確認左側已選取「程式碼.gs」（名稱亦可能為 Code.gs）。</li>' + paste('Code.gs') +
+    stuck(['<b>找不到「擴充功能」</b>：請將視窗加寬，並確認使用電腦的瀏覽器，而非手機。', '<b>開啟 Apps Script 時出現錯誤</b>：通常因同時登入多個 Google 帳號所致。請改用無痕視窗，僅登入店家帳號，再開啟同一份試算表。']) },
+  { t: '貼上第二份程式', b: () => menu(['檔案', '＋'], '＋', ['指令碼', 'HTML'], 'HTML', 1) + '<ol><li>於同一分頁，點選左側「檔案」旁的「＋」，選擇「HTML」。</li><li>檔名輸入 <b>Index</b> 後按 Enter。首字母 I 須為大寫，無須輸入 .html。</li><li>返回本頁，點選下方按鈕。</li></ol>' + copyBtn('Index.html', '複製第二份程式') + '<ol start="4">' + paste('Index.html') +
+    stuck(['<b>檔名輸入錯誤</b>：點選檔名右側的三個點，選擇「重新命名」，改為 Index。', '<b>貼上後畫面短暫停頓</b>：此份程式內容較長，請稍候數秒。']) },
+  { t: '貼上設定檔', b: () => pic('<div class="ui">' + hit(['總覽', '觸發條件', '執行項目', '⚙ 專案設定'], '⚙ 專案設定') + '</div><div class="pop l">' + hit(['☑ 在編輯器中顯示「appsscript.json」資訊清單檔案'], '☑ 在編輯器中顯示「appsscript.json」資訊清單檔案') + '</div>') + '<p>截圖讀取功能須完成此步驟方可使用，請勿略過。</p><ol><li>點選最左側的齒輪圖示「專案設定」。</li><li>勾選「在編輯器中顯示『appsscript.json』資訊清單檔案」。</li><li>點選最左側的「&lt; &gt;」返回編輯器，再點選 <b>appsscript.json</b>。</li><li>返回本頁，點選下方按鈕。</li></ol>' + copyBtn('appsscript.json', '複製設定檔') + '<ol start="5">' + paste('appsscript.json') +
+    stuck(['<b>左側未出現 appsscript.json</b>：請返回「專案設定」確認已勾選，再重新整理分頁。', '<b>儲存時出現紅色錯誤訊息</b>：通常因未全選而殘留舊內容，請全選後重新貼上。']) },
+  { t: '設定商家密碼', b: () => menu(SHEET.slice(-2).concat('LINE 訂購'), 'LINE 訂購', ['設定商家密碼'], '設定商家密碼') + '<ol><li>返回<b>試算表</b>分頁，重新整理後等候約十秒。</li><li>上方將出現「LINE 訂購」選單，點選「設定商家密碼」。</li><li>首次使用須授權：選擇店家帳號並依指示同意。若出現勾選項目，請<b>全部勾選</b>。</li><li>授權完成後，<b>再次點選</b>「LINE 訂購 → 設定商家密碼」，輸入至少 8 個字元。</li></ol><p class="good">出現「設定完成。表單已建立，密碼已設定。」即表示成功。</p>' +
+    '<p class="note">若出現「Google 尚未驗證這個應用程式」：因程式由您自行貼上，未經 Google 審查，故顯示此提醒。請確認畫面顯示的是店家帳號，再點選「進階」及「前往…」。</p>' +
+    stuck(['<b>未出現「LINE 訂購」</b>：請返回 Apps Script 確認第一份程式已儲存，再重新整理試算表。', '<b>忘記密碼</b>：請於試算表再次點選「設定商家密碼」並設定新密碼，既有訂單不受影響。']) },
+  { t: '開放顧客使用', b: () => pic('<div class="dlg"><b>新增部署作業：網頁應用程式</b><div>執行身分<span class="hit">我</span></div><div>誰可以存取<span class="hit">所有人</span></div></div>') + '<ol><li>返回 <b>Apps Script</b> 分頁，點選右上角「部署 → 新增部署作業」。</li><li>點選「選取類型」旁的齒輪，選擇「網頁應用程式」。</li><li>「執行身分」選擇<b>我</b>。</li><li>「誰可以存取」選擇<b>所有人</b>（部分畫面顯示為「任何人」）。</li><li>點選「部署」，複製畫面顯示的<b>網頁應用程式網址</b>，結尾為 /exec。</li></ol><p class="note">請勿選擇名稱含有「Google 帳戶」的選項，否則顧客須先登入 Google 才能瀏覽。</p>' +
+    stuck(['<b>沒有「所有人」選項</b>：此為公司或學校帳號，且管理員未開放。請改用一般的 Gmail 帳號，並自第 1 步重新進行。', '<b>關閉視窗前未複製網址</b>：點選「部署 → 管理部署作業」即可查看。']) },
+  { t: '取得兩個網址', b: () => { const r = parseUrl(S.url); return '<label for="url"><b>請貼上剛才複製的網址</b></label><input id="url" type="text" inputmode="url" autocomplete="off" placeholder="https://script.google.com/…/exec" value="' + h(S.url) + '">' + (r.err ? '<p class="err">' + r.err + '</p>' : '') + (r.url ? (r.work ? '<p class="note">此網址可能屬於公司或學校帳號，顧客可能無法開啟。請務必於下一步以無痕視窗測試。</p>' : '') +
+    linkBox('顧客網址', '發布於 LINE 記事本', r.url) + linkBox('店家網址', '須輸入密碼，請勿張貼至群組', r.url + '?page=admin') + '<p>請透過 LINE 將「店家網址」傳送給自己，以手機的 Safari 或 Chrome 開啟並加入書籤。</p>' : '<p class="mute">貼上後將產生顧客與店家兩個網址。資料僅儲存於您的電腦，不會對外傳送。</p>'); } },
+  { t: '測試後正式使用', b: () => { const r = parseUrl(S.url), T = [
+    ['開啟無痕視窗並貼上「顧客網址」，畫面應顯示「目前沒有開放登記的商品」。', '若要求登入 Google，請返回第 6 步檢查「誰可以存取」。'],
+    ['開啟「店家網址」並以密碼登入，至「設定」填寫店名與取貨地點。', '若提供宅配，請一併開啟並填寫運費。'],
+    ['上架一篇測試貼文，至「讀取接龍」選擇一張過去的留言截圖，確認可正確讀取。', '測試貼文的款式須與截圖中的商品相同。若無法讀取，請返回第 4 步檢查設定檔。'],
+    ['以手機開啟顧客網址並登記一筆，再至店家網址的「取貨」確認已顯示。', '測試完成後，請取消該筆登記並下架測試貼文。']];
+    return (r.url ? '<p><button data-text="' + h(r.url) + '">複製顧客網址</button> <button data-text="' + h(r.url + '?page=admin') + '">複製店家網址</button></p>' : '<p class="note">第 7 步尚未貼上網址。完成後即可於此直接複製。</p>') +
+      T.map((x, i) => '<label class="tick"><input type="checkbox" id="t' + i + '" data-t="' + i + '"' + (S.tick[i] ? ' checked' : '') + '><span>' + x[0] + '<br><span class="mute">' + x[1] + '</span></span></label>').join('') +
+      (T.every((x, i) => S.tick[i]) ? '<p class="good"><b>安裝完成，可開始使用。</b></p>' : '') +
+      '<details><summary>日後如何更新至新版程式？</summary><ol><li>開啟新版安裝小幫手，依第 2、3、4 步重新貼上三份內容並儲存。</li><li>於試算表點選「LINE 訂購 → 設定商家密碼」，以補上新欄位；既有訂單將予保留。</li><li>返回 Apps Script，點選「部署 → 管理部署作業 → 編輯（鉛筆）」，版本選擇「<b>新版本</b>」後點選「部署」。網址維持不變。</li></ol></details>'; } }
+];
+
+function render(top) {
+  const n = S.step, s = STEPS[n], last = n === STEPS.length - 1;
+  $('#nav').innerHTML = STEPS.map((x, i) => '<li><button data-go="' + i + '"' + (i === n ? ' aria-current="step"' : '') + (S.done[i] ? ' class="ok"' : '') + ' aria-label="第 ' + (i + 1) + ' 步：' + x.t + (S.done[i] ? '，已完成' : '') + '">' + (S.done[i] && i !== n ? '✓' : i + 1) + '<span>' + x.t + '</span></button></li>').join('');
+  $('#app').innerHTML = '<p class="mute">第 ' + (n + 1) + ' 步，共 ' + STEPS.length + ' 步</p><h2 tabindex="-1">' + s.t + '</h2>' + s.b() + '<div id="manual" hidden><p class="err">瀏覽器不允許自動複製。下方內容已全選，請按 ' + key('C') + '。</p><textarea id="mt" rows="5" readonly aria-label="要複製的內容"></textarea></div><div class="foot">' + (n ? '<button data-go="' + (n - 1) + '">上一步</button>' : '') + (last ? '' : '<button class="go" data-next>已完成，下一步</button>') + '</div>';
+  if (top) { scrollTo(0, 0); $('h2').focus({ preventScroll: true }); }
+  save();
+}
+let timer; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(timer); timer = setTimeout(() => { e.hidden = true; }, 2800); }
+function copy(text, msg) {
+  const hand = () => { $('#manual').hidden = false; const t = $('#mt'); t.value = text; t.focus(); t.select(); $('#manual').scrollIntoView({ block: 'center' }); };
+  const old = () => { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } t.remove(); if (ok) toast(msg); else hand(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(msg), old); else old();
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.copy) copy(FILES[d.copy], '已複製，共 ' + lines(d.copy) + ' 行，請至 Google 頁面貼上');
+  else if (d.text) copy(d.text, '已複製網址');
+  else if (d.go) { S.step = +d.go; render(true); }
+  else if ('next' in d) { S.done[S.step] = 1; S.step++; render(true); }
+});
+document.addEventListener('input', ev => { if (ev.target.id !== 'url') return; S.url = ev.target.value; const p = ev.target.selectionStart; render(); $('#url').focus(); $("#url").setSelectionRange(p, p); });
+document.addEventListener('change', ev => { const t = ev.target.dataset.t; if (t === undefined) return; S.tick[t] = ev.target.checked; render(); $('#t' + t).focus(); });
+S.step = Math.min(Math.max(0, S.step | 0), STEPS.length - 1);
+$('#phone').hidden = !(matchMedia('(pointer:coarse)').matches && innerWidth < 700);
+render();
+}
+</script>
+</body>
+</html>

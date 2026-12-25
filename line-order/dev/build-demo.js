@@ -10,4 +10,5 @@ const inject = '<script>\n' + [r('mock.js'), 'window.POSTERS = ' + JSON.stringif
 fs.writeFileSync(out, r('../Index.html')
   .replace('<head>', () => '<head>\n<title>線上登記（試玩）</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">')
   .replace("<script>\nvar PAGE = '<?= page ?>'", () => inject + "location.search.indexOf('page=admin') >= 0 ? 'admin' : 'shop'")
+  .replace("'<?= post ?>'", "''")
   .replace('</body>', () => '<script>\n' + r('demo-extra.js') + '</script>\n</body>'));

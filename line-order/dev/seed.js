@@ -9,10 +9,12 @@
   }
   var it = function (code, name, price, more) { return Object.assign({ code: code, name: name, price: price, unit: '個', limit: '', bulkQty: '', bulkPrice: '' }, more); };
   var save = function (p) { var r = adminSavePost(t, p); if (!r.ok) throw new Error(r.error); return r.data; };
-  var date = save({ title: '公館紅棗乾', desc: '日曬紅棗，600g 夾鏈袋裝。\n開封後請冷藏。', mode: '單件', photos: [my[0] ? { data: my[0] } : pic('公館紅棗乾', '#f6ece2', '#a5281f')], items: [it('A', '紅棗', 170, { unit: '包', bulkQty: 2, bulkPrice: 300 }), it('B', '枸杞', 340, { unit: '包' })] });
-  save({ title: '亞麻蔓越莓歐包', desc: '300g，亞麻籽與蔓越莓。', mode: '單件', photos: [my[1] ? { data: my[1] } : pic('亞麻蔓越莓歐包', '#f8efe0', '#b8742e')], items: [it('', '', 120)] });
-  save({ title: '手工蛋糕', supply: '現貨', desc: '每天現做，請選哪天來拿。', mode: '單件', photos: [pic('手工蛋糕', '#eae6f2', '#5b4a86')], items: [it('A', '原味 4吋', 280), it('B', '原味 6吋', 520), it('C', '野生藍莓 4吋', 320), it('D', '野生藍莓 6吋', 580)] });
-  save({ title: '造型吊飾', desc: '四款，看圖選代號。', mode: '成組', setSize: 2, setPrice: 250, photos: [pic('造型吊飾', '#e4efec', '#1f6f63')], items: [it('A', '', ''), it('B', '', ''), it('C', '', ''), it('D', '', '')] });
+  var date = save({ title: '公館紅棗乾', cat: '食品', desc: '日曬紅棗，600g 夾鏈袋裝。\n開封後請冷藏。', mode: '單件', photos: [my[0] ? { data: my[0] } : pic('公館紅棗乾', '#f6ece2', '#a5281f')], items: [it('A', '紅棗', 170, { unit: '包', bulkQty: 2, bulkPrice: 300 }), it('B', '枸杞', 340, { unit: '包' })] });
+  save({ title: '亞麻蔓越莓歐包', cat: '食品', desc: '300g，亞麻籽與蔓越莓。', mode: '單件', photos: [my[1] ? { data: my[1] } : pic('亞麻蔓越莓歐包', '#f8efe0', '#b8742e')], items: [it('', '', 120)] });
+  save({ title: '手工蛋糕', cat: '食品', supply: '現貨', desc: '每日現做，請選擇取貨日期。', mode: '單件', photos: [pic('手工蛋糕', '#eae6f2', '#5b4a86')], items: [it('A', '原味 4吋', 280), it('B', '原味 6吋', 520), it('C', '野生藍莓 4吋', 320), it('D', '野生藍莓 6吋', 580)] });
+  save({ title: '造型吊飾', cat: '日用品', desc: '共四款，請依圖片選擇代號。', mode: '成組', setSize: 2, setPrice: 250, photos: [pic('造型吊飾', '#e4efec', '#1f6f63')], items: [it('A', '', ''), it('B', '', ''), it('C', '', ''), it('D', '', '')] });
+  // 兩項當作舊商品，新品專區才看得出差別
+  posts_().forEach(function (x) { if (x.title === '公館紅棗乾' || x.title === '手工蛋糕') sheet_(TABS.posts).getRange(x.row, TABS.posts.cols.indexOf('上架日') + 1).setValue('2026-01-01'); });
   var p = index_(posts_())[date];
   adminImport(t, 'seed', [{ name: '小魚', items: [{ id: p.items[0].id, qty: 2 }] }, { name: '阿宏', items: [{ id: p.items[0].id, qty: 1 }, { id: p.items[1].id, qty: 1 }] }, { name: 'Mei 林', items: [{ id: p.items[1].id, qty: 1 }] }, { name: '小晴', method: '宅配', items: [{ id: p.items[0].id, qty: 2 }] }]);
   adminSetShip(t, orderRows_().filter(function (r) { return r['姓名'] === '小晴'; })[0]['訂單編號'], { method: '宅配', to: '示範小晴', phone: '0900000000', addr: '示範市示範路 1 號' });
