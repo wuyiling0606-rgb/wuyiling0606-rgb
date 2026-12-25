@@ -5,11 +5,11 @@
 <title>團購小站安裝小幫手</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{color-scheme:light;--bg:#f3f5f1;--card:#fff;--ink:#1c2823;--mute:#5d6b64;--line:#d9dfd8;--go:#0b6b4f;--tag:#ffd94a;--red:#bf2419}
+:root{color-scheme:light;--bg:#f2f6f3;--card:#fff;--ink:#22302b;--mute:#5c6a63;--line:#dbe3de;--go:#0f6b50;--deep:#124c3b;--soft:#e3f0e9;--tag:#ffe08a;--red:#ad2c23}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
 .page{max-width:1000px;margin:0 auto;padding:24px 16px 60px;display:grid;gap:20px 32px;grid-template-columns:minmax(0,1fr)}
-header p{margin:4px 0 0;color:var(--mute)}h1{font-size:26px;line-height:1.3;margin:0}h2{font-size:28px;line-height:1.3;margin:0 0 4px}h3{font-size:18px;margin:22px 0 4px}
+header{background:var(--deep);color:#fff;margin:-24px calc(50% - 50vw) 0;padding:24px calc(50vw - 50%) 20px}html{overflow-x:clip}header p{margin:4px 0 0;color:#cfe3d9}h1{font-size:26px;line-height:1.3;margin:0}h2{font-size:28px;line-height:1.3;margin:0 0 4px}h3{font-size:18px;margin:22px 0 4px}
 p{margin:8px 0}ol,ul{margin:10px 0;padding-left:1.5em}li{margin:8px 0}b{font-weight:700}
 button,input,textarea{font:inherit;color:inherit}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:46px;padding:6px 16px;text-decoration:none;color:inherit}
@@ -19,9 +19,9 @@ button:disabled{opacity:.45;cursor:default}
 input,textarea{width:100%;border:1px solid #aab5ad;border-radius:10px;padding:9px 12px;background:#fff;min-height:46px}
 nav ol{list-style:none;margin:0;padding:0;display:flex;gap:6px}nav li{margin:0;flex:1}
 nav button{width:100%;padding:0;min-height:44px}nav button span{display:none}
-nav [aria-current]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}nav .ok:not([aria-current]){background:#dcebe3;border-color:#b9d5c7}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 20px}
-.mute{color:var(--mute);font-size:15px}.note{background:#fff6cf;border-radius:10px;padding:10px 14px}.err{background:#fde9e6;color:#8f170f;border-radius:10px;padding:10px 14px}.good{background:#dcebe3;border-radius:10px;padding:10px 14px}
+nav [aria-current]{background:var(--go);border-color:var(--go);color:#fff;font-weight:700}nav .ok:not([aria-current]){background:var(--soft);border-color:#bcd8ca}
+.card{background:var(--card);border:1px solid var(--line);border-color:transparent;border-radius:16px;padding:22px 20px;box-shadow:0 1px 3px #12352a14}
+.mute{color:var(--mute);font-size:15px}.note{background:#fbf1da;border-radius:10px;padding:10px 14px}.err{background:#fbeae8;color:#8c1b13;border-radius:10px;padding:10px 14px}.good{background:var(--soft);border-radius:10px;padding:10px 14px}
 details{margin:14px 0 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer;padding:8px 0;font-weight:700}
 .foot{display:flex;gap:10px;margin-top:22px}.foot .go{flex:1;min-height:54px}
 .link{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0}.link code{display:block;overflow-wrap:anywhere;font-size:14px;color:var(--mute);margin:2px 0 10px}.link div{display:flex;gap:8px;flex-wrap:wrap}
